@@ -2632,9 +2632,14 @@ class VarEquSymbol(NumericSymbol):
         np.ndarray
             A column to a dense numpy.array format
         """
+        from gamspy._symbols.utils import scalar_value
+
         column = self._validate_column(column)
 
         if self.is_scalar and self.records is not None:
-            return self.records.loc[:, column].to_numpy(dtype=float)[0]
+            return np.array(
+                scalar_value(self.records, column, self._default_records[column]),
+                dtype=float,
+            )
 
         return self._toDense(column, self._default_records[column])
