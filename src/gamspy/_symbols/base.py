@@ -2201,7 +2201,7 @@ class NumericSymbol(DataSymbol):
 class VarEquSymbol(NumericSymbol):
     """Base class for Variable and Equation."""
 
-    _attribute_slots: ClassVar[dict[str, str]]
+    _attribute_cache: dict[str, ImplicitParameter]
 
     @property
     @abstractmethod
@@ -2220,15 +2220,21 @@ class VarEquSymbol(NumericSymbol):
             domain=self.domain,
         )
 
-    def _init_attributes(self: Variable | Equation) -> None:
-        for suffix, slot in self._attribute_slots.items():
-            setattr(self, slot, self._create_attr(suffix))
+    def _init_attributes(self) -> None:
+        self._attribute_cache = {}
+
+    def _attribute(self: Variable | Equation, suffix: str) -> ImplicitParameter:
+        attr = self._attribute_cache.get(suffix)
+        if attr is None:
+            attr = self._create_attr(suffix)
+            self._attribute_cache[suffix] = attr
+
+        return attr
 
     def _update_attr_domains(self) -> None:
-        for suffix, slot in self._attribute_slots.items():
-            getattr(self, slot).__init__(
-                self, name=f"{self.name}.{suffix}", domain=self.domain
-            )
+        parent = cast("Variable | Equation", self)
+        for suffix, attr in self._attribute_cache.items():
+            attr.__init__(parent, name=f"{self.name}.{suffix}", domain=self.domain)
 
     def _deserialize(self, info: dict) -> None:
         super()._deserialize(info)

@@ -387,6 +387,18 @@ def test_equation_attributes(transport):
     assert pi.infeas.gamsRepr() == "pi.infeas"
 
 
+def test_equation_attributes_are_cached():
+    m = Container()
+    i = Set(m, "i", records=["i1", "i2"])
+    e = Equation(m, "e", domain=i)
+
+    attrs = ("l", "m", "lo", "up", "scale", "stage", "range")
+    attrs += ("slacklo", "slackup", "slack", "infeas")
+    for attr in attrs:
+        assert getattr(e, attr) is getattr(e, attr)
+        assert getattr(e, attr).domain == [i]
+
+
 def test_scalar_attr_assignment(transport):
     m = transport.container
     a = Equation(m, "a")
