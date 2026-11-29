@@ -208,19 +208,17 @@ class BaseIngestor:
 
         return records
 
-    def _filter_zero_records(self, records: pd.DataFrame) -> pd.DataFrame:
-        val_cols = records.columns[self.symbol.dimension :]
-        vals_array = records[val_cols].to_numpy(dtype=np.float64)
+    def _filter_default_records(
+        self, records: pd.DataFrame, defaults: list[float]
+    ) -> pd.DataFrame:
+        vals_array = records.iloc[:, self.symbol.dimension :].to_numpy(dtype=np.float64)
 
-        # Evaluate zeros (this captures both 0.0 and -0.0 aka EPS)
-        is_zero = vals_array == 0
-        is_all_zero = is_zero.all(axis=1)
-        has_eps = (is_zero & np.signbit(vals_array)).any(axis=1)
+        is_all_default = (vals_array == np.asarray(defaults, dtype=np.float64)).all(
+            axis=1
+        )
+        has_eps = ((vals_array == 0) & np.signbit(vals_array)).any(axis=1)
 
-        # Keep rows that are not all zeros, or rows that contain at least one EPS
-        keep_mask = ~is_all_zero | has_eps
-
-        return records[keep_mask].reset_index(drop=True)
+        return records[~is_all_default | has_eps].reset_index(drop=True)
 
     def _position_of_attributes(self, records: pd.DataFrame | pd.Series) -> list[bool]:
         idx = []
@@ -359,7 +357,7 @@ class ParameterIngestor(BaseIngestor):
                 )
 
         df["value"] = records.reshape(-1, 1)
-        df = self._filter_zero_records(df)
+        df = self._filter_default_records(df, [0.0])
         df.columns = (
             generate_unique_labels(
                 self.symbol.domain_names, reserved=self.symbol._attributes
@@ -696,8 +694,6 @@ class VarEquIngestor(BaseIngestor):
         for i in records:
             df[i] = records[i].reshape(-1, 1)
 
-        df = self._filter_zero_records(df)
-
         # Fill missing attributes with defaults
         if set(records.keys()) != set(self.symbol._attributes):
             for i in set(self.symbol._attributes) - set(records.keys()):
@@ -705,6 +701,9 @@ class VarEquIngestor(BaseIngestor):
 
         df = pd.concat(
             [df.iloc[:, : self.symbol.dimension], df[self.symbol._attributes]], axis=1
+        )
+        df = self._filter_default_records(
+            df, [self.symbol._default_records[i] for i in self.symbol._attributes]
         )
         df.columns = (
             generate_unique_labels(
