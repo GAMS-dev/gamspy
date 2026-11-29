@@ -214,14 +214,91 @@ def test_validate_solver_options_rejects_unknown_option(container):
 
 
 def test_validate_solver_options_with_bad_system_directory(container):
+    path = os.path.join(container.working_directory, "threads.opt")
+    with open(path, "w") as file:
+        file.write("threads 1\n")
+
+    # Loads the option library, so the bad system directory fails on the missing
+    # definition file rather than on loading the library.
+    validation.validate_solver_options(container.system_directory, path, "cplex")
+
+    with pytest.raises(ValidationError, match="is not installed"):
+        validation.validate_solver_options(
+            os.path.join(container.working_directory, "not_a_sysdir"), path, "cplex"
+        )
+
+
+def test_validate_solver_options_option_library_fails_to_load(container, monkeypatch):
+    monkeypatch.setattr(validation, "_option_handles", {})
+    monkeypatch.setattr(
+        validation, "optCreateD", lambda handle, sysdir, size: (0, "cannot load")
+    )
     path = os.path.join(container.working_directory, "empty.opt")
     with open(path, "w") as file:
         file.write("")
 
-    with pytest.raises(RuntimeError):
+    with pytest.raises(RuntimeError, match="cannot load"):
+        validation.validate_solver_options(container.system_directory, path, "cplex")
+
+    assert validation._option_handles == {}
+
+
+def test_validate_solver_options_reads_definition_once(container, monkeypatch):
+    monkeypatch.setattr(validation, "_option_handles", {})
+    calls = []
+    read_definition = validation.optReadDefinition
+
+    def counting_read_definition(handle, path):
+        calls.append(path)
+        return read_definition(handle, path)
+
+    monkeypatch.setattr(validation, "optReadDefinition", counting_read_definition)
+
+    good = os.path.join(container.working_directory, "good.opt")
+    with open(good, "w") as file:
+        file.write("threads 1\n")
+
+    bad = os.path.join(container.working_directory, "bad.opt")
+    with open(bad, "w") as file:
+        file.write("this is not a valid option\n")
+
+    sysdir = container.system_directory
+    validation.validate_solver_options(sysdir, good, "cplex")
+    validation.validate_solver_options(sysdir, good, "cplex")
+
+    # The reused handle still reports errors and forgets them afterwards.
+    with pytest.raises(ValidationError, match="Unknown option"):
+        validation.validate_solver_options(sysdir, bad, "cplex")
+    validation.validate_solver_options(sysdir, good, "cplex")
+
+    assert len(calls) == 1
+
+    validation.validate_solver_options(sysdir, good, "conopt")
+    assert len(calls) == 2
+
+
+def test_validate_solver_options_frees_handle_of_missing_solver(container, monkeypatch):
+    monkeypatch.setattr(validation, "_option_handles", {})
+    freed = []
+    opt_free = validation.optFree
+
+    def counting_free(handle):
+        freed.append(handle)
+        return opt_free(handle)
+
+    monkeypatch.setattr(validation, "optFree", counting_free)
+
+    path = os.path.join(container.working_directory, "empty.opt")
+    with open(path, "w") as file:
+        file.write("")
+
+    with pytest.raises(ValidationError, match="is not installed"):
         validation.validate_solver_options(
-            os.path.join(container.working_directory, "not_a_sysdir"), path, "cplex"
+            container.system_directory, path, "not_a_solver"
         )
+
+    assert len(freed) == 1
+    assert validation._option_handles == {}
 
 
 def test_validate_solver_options_skipped_without_validation(container, validation_off):
