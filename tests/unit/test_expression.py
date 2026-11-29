@@ -865,3 +865,50 @@ def test_shifted_index_domain():
     assert expr[...].gamsRepr() == "b(t) + b(t - 1)"
     with pytest.raises(ValidationError):
         expr["t2"]
+
+
+def test_float_operands_map_special_values():
+    m = gp.Container()
+    i = gp.Set(m, "i", records=["a", "b"])
+    a = gp.Parameter(m, "a", domain=i)
+
+    # ordinary floats are kept as they are
+    assert (a[i] + 1.5).gamsRepr() == "a(i) + 1.5"
+    assert (a[i] + 1e-300).gamsRepr() == "a(i) + 1e-300"
+    assert (a[i] + 0.0).gamsRepr() == "a(i) + 0.0"
+
+    # special values are mapped to their GAMS names
+    assert (a[i] + -0.0).gamsRepr() == "a(i) + EPS"
+    assert (a[i] + float("nan")).gamsRepr() == "a(i) + UNDF"
+    assert (a[i] + gp.SpecialValues.NA).gamsRepr() == "a(i) + NA"
+    assert (a[i] + float("inf")).gamsRepr() == "a(i) + INF"
+    assert (a[i] + float("-inf")).gamsRepr() == "a(i) + (-INF)"
+
+
+def test_index_expression_with_other_domain():
+    m = gp.Container()
+    i = gp.Set(m, "i", records=["a", "b"])
+    j = gp.Set(m, "j", records=["x"])
+    ii = gp.Alias(m, "ii", i)
+    a = gp.Parameter(m, "a", domain=i)
+    c = gp.Parameter(m, "c", domain=[i, j])
+
+    expression = a[i] * c[i, j] + a[i]
+    assert expression.domain == [i, j]
+
+    # every position of i on both sides is replaced
+    reindexed = expression[ii, "x"]
+    assert reindexed.gamsRepr() == 'a(ii) * c(ii,"x") + a(ii)'
+    assert reindexed.domain == [ii]
+
+    assert expression[i, j].gamsRepr() == "a(i) * c(i,j) + a(i)"
+
+
+def test_index_scalar_with_empty_tuple():
+    m = gp.Container()
+    s = gp.Parameter(m, "s")
+
+    with pytest.raises(ValidationError, match="Scalar values can only be indexed"):
+        s[()]
+
+    assert s[...].gamsRepr() == "s"
