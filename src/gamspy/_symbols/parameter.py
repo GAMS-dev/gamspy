@@ -6,6 +6,7 @@ import numpy as np
 from gams.core.gdx import GMS_DT_PAR
 
 import gamspy._algebra.expression as expression
+import gamspy._algebra.number as number
 import gamspy._algebra.operable as operable
 import gamspy._algebra.operation as operation
 import gamspy._symbols as syms
@@ -654,9 +655,14 @@ class Parameter(operable.Operable, NumericSymbol):
         ['seattle', 'san-diego']
 
         """
-        if isinstance(records, (int, float)) and not self._is_frozen_modifiable:
+        if (
+            isinstance(records, (int, float))
+            and self.is_scalar
+            and not self._is_frozen_modifiable
+        ):
             self._check_miro_protection()
-            self._container._add_statement(f"{self.name} = {records};")
+            value = number.Number(float(records)).gamsRepr()
+            self._container._add_statement(f"{self.name} = {value};")
             self._container._synch_with_gams()
             self._should_load_from = DataSource.GAMS
             return
