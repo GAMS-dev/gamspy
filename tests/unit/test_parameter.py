@@ -705,6 +705,15 @@ def test_scalar_setRecords():
     assert p.toValue() == 5
 
 
+def test_scalar_setRecords_number_on_indexed_parameter():
+    m = gp.Container()
+    i = gp.Set(m, "i", records=["a", "b"])
+    q = gp.Parameter(m, "q", domain=i)
+
+    with pytest.raises(ValueError, match="cannot be set with a scalar value"):
+        q.setRecords(5)
+
+
 class UnconvertibleType:
     """A mock object designed to fail pandas DataFrame conversion."""
 
