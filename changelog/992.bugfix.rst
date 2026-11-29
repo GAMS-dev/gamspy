@@ -1,0 +1,1 @@
+Fix Variable/Equation.setRecords with a dict of arrays dropping every record whose given attributes are all 0.

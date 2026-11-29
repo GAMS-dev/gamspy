@@ -409,6 +409,52 @@ def test_varequ_dict_of_arrays(container):
     assert v.records["marginal"].tolist() == [0.1, 0.2]
 
 
+def test_varequ_dict_of_arrays_keeps_zero_non_defaults(container):
+    i = Set(container, "i", records=["a", "b", "c"])
+    bounds = {"lower": np.array([0.0, 1.0, 0.0]), "upper": np.array([0.0, 5.0, 0.0])}
+
+    free = Variable(container, "v_free", domain=[i])
+    free.setRecords(bounds)
+    from_frame = Variable(container, "from_frame", domain=[i])
+    from_frame.setRecords(pd.DataFrame({"i": ["a", "b", "c"], **bounds}))
+    pd.testing.assert_frame_equal(free.records, from_frame.records)
+
+    positive = Variable(container, "v_pos", domain=[i], type="positive")
+    positive.setRecords({"upper": np.zeros(3)})
+    assert positive.records["upper"].tolist() == [0.0] * 3
+
+    geq = Equation(container, "geq", domain=[i], type="geq")
+    geq.setRecords({"upper": np.zeros(3)})
+    assert geq.records["upper"].tolist() == [0.0] * 3
+
+    scale = Variable(container, "scale", domain=[i])
+    scale.setRecords({attr: np.zeros(3) for attr in scale._attributes})
+    assert scale.records["scale"].tolist() == [0.0] * 3
+
+    scalar = Variable(container, "v_scalar")
+    scalar.setRecords({"lower": 0.0, "upper": 0.0})
+    assert scalar.records[["lower", "upper"]].values.tolist() == [[0.0, 0.0]]
+
+
+def test_varequ_dict_of_arrays_drops_default_rows(container):
+    i = Set(container, "i", records=["a", "b", "c"])
+
+    level = Variable(container, "level", domain=[i])
+    level.setRecords(np.array([0.0, 2.0, 0.0]))
+    assert level.records["i"].tolist() == ["b"]
+
+    # 0 is the default lower bound of a positive variable
+    positive = Variable(container, "v_pos", domain=[i], type="positive")
+    positive.setRecords({"lower": np.array([0.0, 1.0, 0.0])})
+    assert positive.records["i"].tolist() == ["b"]
+
+    # EPS equals 0 but is not the default
+    eps = Variable(container, "v_eps", domain=[i], type="positive")
+    eps.setRecords({"lower": np.array([-0.0, 0.0, 0.0])})
+    assert eps.records["i"].tolist() == ["a"]
+    assert SpecialValues.isEps(eps.records["lower"].iloc[0])
+
+
 def test_varequ_dict_of_arrays_validations(container):
     i = Set(container, "i", records=["a", "b"])
     j = Set(container, "j", records=["x"])
