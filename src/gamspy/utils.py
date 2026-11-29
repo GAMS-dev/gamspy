@@ -4,6 +4,7 @@ import base64
 import ctypes
 import functools
 import inspect
+import math
 import os
 import platform
 import re
@@ -637,6 +638,10 @@ def _to_list(obj: IndexType) -> list:
 
 
 def _map_special_values(value: float) -> float | str:
+    # A finite nonzero float is never special: EPS is -0.0, NA and UNDEF are NaN.
+    if value and math.isfinite(value):
+        return value
+
     if not get_option("MAP_SPECIAL_VALUES"):
         return value
 

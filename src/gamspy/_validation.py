@@ -440,7 +440,18 @@ def validate_domain(
 ) -> list[ValidatedIndexType]:
     index_list = utils._to_list(indices)
     index_list = [str(elem) if type(elem) is int else elem for elem in index_list]
-    index_list = _expand_ellipsis_slice(symbol.domain, index_list)
+
+    # Indexing a symbol with its own declared domain is always valid. A scalar
+    # is excluded since it must be indexed with [:] or [...].
+    declared = symbol.domain
+    if (
+        declared
+        and len(index_list) == len(declared)
+        and all(given is d for given, d in zip(index_list, declared, strict=True))
+    ):
+        return index_list
+
+    index_list = _expand_ellipsis_slice(declared, index_list)
 
     if symbol.container is not None and symbol.container._in_loop:
         return index_list
