@@ -918,6 +918,32 @@ def test_variable_setrecords_scalar():
     assert v.toValue() == 50.0
 
 
+def test_variable_setrecords_scalar_defaults():
+    # Attributes at their defaults are left out of the records, so the scalar
+    # has no rows.
+    m = gp.Container()
+    v = gp.Variable(m, "v", records=4.0)
+    v.setRecords(np.array(0.0))
+    assert v.records is not None and v.records.empty
+    assert v.toValue() == 0
+    assert v.toValue("upper") == np.inf
+    assert v.toDense() == 0
+
+    p = gp.Parameter(m, "p")
+    p[...] = v.l + 1
+    assert p.toValue() == 1
+
+    b = gp.Variable(
+        m,
+        "b",
+        type="binary",
+        records={"level": np.array(0.0), "upper": np.array(1.0)},
+    )
+    assert b.records is not None and b.records.empty
+    assert b.toValue("upper") == 1
+    assert b.toDense("upper") == 1
+
+
 def test_variable_setrecords_array():
     m = gp.Container()
     i = gp.Set(m, "i", records=["A", "B"])
@@ -1171,7 +1197,8 @@ def test_toDense():
     v_scalar = gp.Variable(m, "v_scalar")
     v_scalar.setRecords(100.0)
     arr_v_scalar = v_scalar.toDense()
-    assert isinstance(arr_v_scalar, (float, np.floating))
+    assert isinstance(arr_v_scalar, np.ndarray)
+    assert arr_v_scalar.shape == ()
     assert arr_v_scalar.item() == 100.0
 
     # 2D Variable

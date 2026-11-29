@@ -1124,6 +1124,12 @@ def test_equation_setrecords_scalar():
     eq.setRecords(-15.0)
     assert eq.toValue() == -15.0
 
+    # A zero level is left out of the records, so the scalar has no rows.
+    eq.setRecords(np.array(0.0))
+    assert eq.records is not None and eq.records.empty
+    assert eq.toValue() == 0
+    assert eq.toDense() == 0
+
 
 def test_equation_setrecords_array():
     m = gp.Container()

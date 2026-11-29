@@ -714,6 +714,28 @@ def test_scalar_setRecords_number_on_indexed_parameter():
         q.setRecords(5)
 
 
+@pytest.mark.parametrize(
+    "records",
+    [np.array(0.0), np.array(0), pd.DataFrame(columns=["value"])],
+    ids=["float_array", "int_array", "empty_dataframe"],
+)
+def test_scalar_records_without_rows(records):
+    # A zero value is left out of the records, so the scalar has no rows.
+    m = gp.Container()
+    p = gp.Parameter(m, "p", records=records)
+    assert p.records is not None and p.records.empty
+    assert p.getDeclaration() == "Parameter p / 0.0 /;"
+    assert p.toValue() == 0
+    dense = p.toDense()
+    assert dense.shape == () and dense == 0
+
+    q = gp.Parameter(m, "q", records=3.0)
+    q.setRecords(records)
+    r = gp.Parameter(m, "r")
+    r[...] = q + 1
+    assert r.toValue() == 1
+
+
 class UnconvertibleType:
     """A mock object designed to fail pandas DataFrame conversion."""
 

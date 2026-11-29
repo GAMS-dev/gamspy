@@ -264,6 +264,13 @@ def _unstack_attributes(records: pd.DataFrame, position: int) -> pd.DataFrame:
     return pd.DataFrame(data)
 
 
+def scalar_value(records: pd.DataFrame, column: str, default: float) -> float:
+    if records.empty:
+        return np.float64(default)
+
+    return records[column].iloc[0]
+
+
 def toValueParameter(symbol: Parameter) -> float:
     if not symbol.is_scalar:
         raise TypeError(
@@ -274,7 +281,7 @@ def toValueParameter(symbol: Parameter) -> float:
     if symbol.records is None:
         return 0.0
 
-    return symbol.records["value"][0]
+    return scalar_value(symbol.records, "value", 0.0)
 
 
 def toValueVariableEquation(symbol: VarEquSymbol, column: str | None) -> float:
@@ -291,7 +298,7 @@ def toValueVariableEquation(symbol: VarEquSymbol, column: str | None) -> float:
             f"Cannot call toValue on `{symbol.name}` because it has no records."
         )
 
-    return symbol.records[column][0]
+    return scalar_value(symbol.records, column, symbol._default_records[column])
 
 
 def toListSet(symbol: Set, *, include_element_text: bool = False) -> list:
