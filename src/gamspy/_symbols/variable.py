@@ -1,7 +1,7 @@
 from __future__ import annotations
 
 from enum import StrEnum
-from typing import TYPE_CHECKING, ClassVar, cast
+from typing import TYPE_CHECKING, cast
 
 from gams.core.gdx import GMS_DT_VAR
 
@@ -178,25 +178,6 @@ class Variable(operable.Operable, VarEquSymbol):
 
     """
 
-    _attribute_slots: ClassVar[dict[str, str]] = {
-        "l": "_l",
-        "m": "_m",
-        "lo": "_lo",
-        "up": "_up",
-        "scale": "_s",
-        "fx": "_fx",
-        "prior": "_prior",
-        "stage": "_stage",
-    }
-    _l: ImplicitParameter
-    _m: ImplicitParameter
-    _lo: ImplicitParameter
-    _up: ImplicitParameter
-    _s: ImplicitParameter
-    _fx: ImplicitParameter
-    _prior: ImplicitParameter
-    _stage: ImplicitParameter
-
     @classmethod
     def _constructor_bypass(
         cls,
@@ -371,11 +352,11 @@ class Variable(operable.Operable, VarEquSymbol):
         [['seattle', 7.0, 0.0, -inf, inf, 1.0], ['san-diego', 18.0, 0.0, -inf, inf, 1.0]]
 
         """
-        return self._l
+        return self._attribute("l")
 
     @l.setter
     def l(self, value: int | float | Expression) -> None:
-        self._l[...] = value
+        self._attribute("l")[...] = value
 
     @property
     def m(self) -> ImplicitParameter:
@@ -401,11 +382,11 @@ class Variable(operable.Operable, VarEquSymbol):
         [['seattle', 0.0, 7.0, -inf, inf, 1.0], ['san-diego', 0.0, 18.0, -inf, inf, 1.0]]
 
         """
-        return self._m
+        return self._attribute("m")
 
     @m.setter
     def m(self, value: int | float | Expression) -> None:
-        self._m[...] = value
+        self._attribute("m")[...] = value
 
     @property
     def lo(self) -> ImplicitParameter:
@@ -431,11 +412,11 @@ class Variable(operable.Operable, VarEquSymbol):
         [['seattle', 0.0, 0.0, 7.0, inf, 1.0], ['san-diego', 0.0, 0.0, 18.0, inf, 1.0]]
 
         """
-        return self._lo
+        return self._attribute("lo")
 
     @lo.setter
     def lo(self, value: int | float | Expression) -> None:
-        self._lo[...] = value
+        self._attribute("lo")[...] = value
 
     @property
     def up(self) -> ImplicitParameter:
@@ -461,11 +442,11 @@ class Variable(operable.Operable, VarEquSymbol):
         [['seattle', 0.0, 0.0, -inf, 7.0, 1.0], ['san-diego', 0.0, 0.0, -inf, 18.0, 1.0]]
 
         """
-        return self._up
+        return self._attribute("up")
 
     @up.setter
     def up(self, value: int | float | Expression) -> None:
-        self._up[...] = value
+        self._attribute("up")[...] = value
 
     @property
     def scale(self) -> ImplicitParameter:
@@ -492,14 +473,14 @@ class Variable(operable.Operable, VarEquSymbol):
         [['seattle', 0.0, 0.0, -inf, inf, 7.0], ['san-diego', 0.0, 0.0, -inf, inf, 18.0]]
 
         """
-        return self._s
+        return self._attribute("scale")
 
     @scale.setter
     def scale(self, value: int | float | Expression) -> None:
         if self.type in ("integer", "binary"):
             raise ValidationError("Scales cannot be applied to discrete variables.")
 
-        self._s[...] = value
+        self._attribute("scale")[...] = value
 
     @property
     def fx(self) -> ImplicitParameter:
@@ -526,11 +507,11 @@ class Variable(operable.Operable, VarEquSymbol):
         [['seattle', 7.0, 0.0, 7.0, 7.0, 1.0], ['san-diego', 18.0, 0.0, 18.0, 18.0, 1.0]]
 
         """
-        return self._fx
+        return self._attribute("fx")
 
     @fx.setter
     def fx(self, value: int | float | Expression) -> None:
-        self._fx[...] = value
+        self._attribute("fx")[...] = value
 
     @property
     def prior(self) -> ImplicitParameter:
@@ -557,14 +538,14 @@ class Variable(operable.Operable, VarEquSymbol):
         [['seattle', 0.0, 0.0, 0.0, inf, 7.0], ['san-diego', 0.0, 0.0, 0.0, inf, 18.0]]
 
         """
-        return self._prior
+        return self._attribute("prior")
 
     @prior.setter
     def prior(self, value: int | float | Expression) -> None:
         if self.type not in ("integer", "binary"):
             raise ValidationError("Priorities can only be used on discrete variables.")
 
-        self._prior[...] = value
+        self._attribute("prior")[...] = value
 
     @property
     def stage(self) -> ImplicitParameter:
@@ -591,11 +572,11 @@ class Variable(operable.Operable, VarEquSymbol):
         [['seattle', 0.0, 0.0, 0.0, inf, 7.0], ['san-diego', 0.0, 0.0, 0.0, inf, 18.0]]
 
         """
-        return self._stage
+        return self._attribute("stage")
 
     @stage.setter
     def stage(self, value: int | float | Expression) -> None:
-        self._stage[...] = value
+        self._attribute("stage")[...] = value
 
     def computeInfeasibilities(self) -> pd.DataFrame | None:
         """

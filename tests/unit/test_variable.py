@@ -247,6 +247,16 @@ def test_variable_attributes(transport):
     assert x.getAssignment() == "x.l(k) = 5;"
 
 
+def test_variable_attributes_are_cached():
+    m = Container()
+    i = Set(m, "i", records=["i1", "i2"])
+    x = Variable(m, "x", domain=i)
+
+    for attr in ("l", "m", "lo", "up", "scale", "fx", "prior", "stage"):
+        assert getattr(x, attr) is getattr(x, attr)
+        assert getattr(x, attr).domain == [i]
+
+
 def test_scalar_attr_assignment(transport):
     m = transport.container
     a = Variable(m, "a")

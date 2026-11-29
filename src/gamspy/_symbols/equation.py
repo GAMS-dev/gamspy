@@ -1,7 +1,7 @@
 from __future__ import annotations
 
 from enum import StrEnum
-from typing import TYPE_CHECKING, ClassVar, cast
+from typing import TYPE_CHECKING, cast
 
 from gams.core.gdx import GMS_DT_EQU
 
@@ -168,31 +168,6 @@ class Equation(VarEquSymbol):
     >>> e[i] = a[i] <= v[i]
 
     """
-
-    _attribute_slots: ClassVar[dict[str, str]] = {
-        "l": "_l",
-        "m": "_m",
-        "lo": "_lo",
-        "up": "_up",
-        "scale": "_s",
-        "stage": "_stage",
-        "range": "_range",
-        "slacklo": "_slacklo",
-        "slackup": "_slackup",
-        "slack": "_slack",
-        "infeas": "_infeas",
-    }
-    _l: ImplicitParameter
-    _m: ImplicitParameter
-    _lo: ImplicitParameter
-    _up: ImplicitParameter
-    _s: ImplicitParameter
-    _stage: ImplicitParameter
-    _range: ImplicitParameter
-    _slacklo: ImplicitParameter
-    _slackup: ImplicitParameter
-    _slack: ImplicitParameter
-    _infeas: ImplicitParameter
 
     @classmethod
     def _constructor_bypass(
@@ -492,11 +467,11 @@ class Equation(VarEquSymbol):
         np.float64(10.0)
 
         """
-        return self._l
+        return self._attribute("l")
 
     @l.setter
     def l(self, value: int | float | Expression) -> None:
-        self._l[...] = value
+        self._attribute("l")[...] = value
 
     @property
     def m(self) -> ImplicitParameter:
@@ -526,11 +501,11 @@ class Equation(VarEquSymbol):
         np.float64(5.0)
 
         """
-        return self._m
+        return self._attribute("m")
 
     @m.setter
     def m(self, value: int | float | Expression) -> None:
-        self._m[...] = value
+        self._attribute("m")[...] = value
 
     @property
     def lo(self) -> ImplicitParameter:
@@ -557,11 +532,11 @@ class Equation(VarEquSymbol):
         np.float64(-inf)
 
         """
-        return self._lo
+        return self._attribute("lo")
 
     @lo.setter
     def lo(self, value: int | float | Expression) -> None:
-        self._lo[...] = value
+        self._attribute("lo")[...] = value
 
     @property
     def up(self) -> ImplicitParameter:
@@ -588,11 +563,11 @@ class Equation(VarEquSymbol):
         np.float64(10.0)
 
         """
-        return self._up
+        return self._attribute("up")
 
     @up.setter
     def up(self, value: int | float | Expression) -> None:
-        self._up[...] = value
+        self._attribute("up")[...] = value
 
     @property
     def scale(self) -> ImplicitParameter:
@@ -622,11 +597,11 @@ class Equation(VarEquSymbol):
         np.float64(1.0)
 
         """
-        return self._s
+        return self._attribute("scale")
 
     @scale.setter
     def scale(self, value: int | float | Expression) -> None:
-        self._s[...] = value
+        self._attribute("scale")[...] = value
 
     @property
     def stage(self) -> ImplicitParameter:
@@ -656,11 +631,11 @@ class Equation(VarEquSymbol):
         np.float64(1.0)
 
         """
-        return self._stage
+        return self._attribute("stage")
 
     @stage.setter
     def stage(self, value: int | float | Expression) -> None:
-        self._stage[...] = value
+        self._attribute("stage")[...] = value
 
     @property
     def range(self) -> ImplicitParameter:
@@ -690,7 +665,7 @@ class Equation(VarEquSymbol):
         np.float64(inf)
 
         """
-        return self._range
+        return self._attribute("range")
 
     @property
     def slacklo(self) -> ImplicitParameter:
@@ -717,7 +692,7 @@ class Equation(VarEquSymbol):
         np.float64(inf)
 
         """
-        return self._slacklo
+        return self._attribute("slacklo")
 
     @property
     def slackup(self) -> ImplicitParameter:
@@ -744,7 +719,7 @@ class Equation(VarEquSymbol):
         np.float64(0.0)
 
         """
-        return self._slackup
+        return self._attribute("slackup")
 
     @property
     def slack(self) -> ImplicitParameter:
@@ -774,7 +749,7 @@ class Equation(VarEquSymbol):
         np.float64(0.0)
 
         """
-        return self._slack
+        return self._attribute("slack")
 
     @property
     def infeas(self) -> ImplicitParameter:
@@ -803,7 +778,7 @@ class Equation(VarEquSymbol):
         np.float64(0.0)
 
         """
-        return self._infeas
+        return self._attribute("infeas")
 
     def computeInfeasibilities(self) -> pd.DataFrame | None:
         """
