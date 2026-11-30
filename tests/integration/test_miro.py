@@ -1061,6 +1061,33 @@ def test_drop_domain_violations(tmp_path):
     assert process.returncode == 0, process.stderr
 
 
+@pytest.mark.parametrize("ending", ["", "m.close()", "m.hibernate()"])
+def test_output_gdx_written_at_exit(tmp_path, ending):
+    gdx_out = tmp_path / "miro_out.gdx"
+    script = tmp_path / "model.py"
+    script.write_text(
+        "import os\n"
+        "import gamspy as gp\n"
+        "m = gp.Container()\n"
+        "p = gp.Parameter(m, 'p', is_miro_output=True)\n"
+        "p[...] = 1\n"
+        "p[...] = 2\n"
+        "assert not os.path.exists(os.environ['GAMS_IDC_GDX_OUTPUT'])\n"
+        f"{ending}\n"
+    )
+    process = subprocess.run(
+        [sys.executable, script],
+        capture_output=True,
+        text=True,
+        env={**os.environ, "GAMS_IDC_GDX_OUTPUT": str(gdx_out)},
+        cwd=tmp_path,
+    )
+
+    assert process.returncode == 0, process.stderr
+    c = Container(load_from=str(gdx_out))
+    assert c["p"].toValue() == 2
+
+
 def test_duplicate_domain():
     c = Container()
     i = Set(c, "i")

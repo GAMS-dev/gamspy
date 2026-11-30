@@ -17,7 +17,6 @@ import gamspy as gp
 import gamspy._algebra.expression as expression
 import gamspy._algebra.operation as operation
 import gamspy._gdx as gdxio
-import gamspy._miro as miro
 import gamspy._symbols.implicits as implicits
 import gamspy._validation as validation
 import gamspy.utils as utils
@@ -36,7 +35,6 @@ from gamspy._convert import (
 from gamspy._feasibility_relaxation import relax
 from gamspy._frozen_model import FrozenModel
 from gamspy._internals import ATTR_PREFIX, MODEL_ATTRIBUTE_MAP, DataSource
-from gamspy._miro import IS_MIRO_INIT
 from gamspy._model_instance import ModelInstance, generate_model_instance
 from gamspy._notation import LATEX_SEPARATOR
 from gamspy._options import (
@@ -2162,9 +2160,6 @@ class Model(metaclass=ModelConstructor):
         # Results of the previous solve must not pass for those of the submission.
         self._reset_solution_attributes()
 
-        if IS_MIRO_INIT:
-            miro._write_default_gdx_miro(self.container)
-
         return handle
 
     def solve(
@@ -2357,9 +2352,6 @@ class Model(metaclass=ModelConstructor):
             self.container.system_directory, self.container._gdx_out
         )
         self.container._should_load_from(symbol_names, source=DataSource.GAMS)
-
-        if IS_MIRO_INIT:
-            miro._write_default_gdx_miro(self.container)
 
         return summary
 

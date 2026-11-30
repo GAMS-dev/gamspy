@@ -7,7 +7,6 @@ import gamspy._backend.backend as backend
 import gamspy._gdx as gdxio
 import gamspy._miro as miro
 from gamspy._internals import ATTR_PREFIX, DataSource
-from gamspy._miro import IS_MIRO_INIT
 from gamspy._options import Options
 from gamspy.exceptions import GamspyException, ValidationError, _customize_exception
 
@@ -290,8 +289,5 @@ class LocalSolveHandle(backend.SolveHandle):
                 f" could not be retrieved (handle status: {handle_status}).",
                 handle_status,
             )
-
-        if IS_MIRO_INIT:
-            miro._write_default_gdx_miro(container)
 
         return runner.prepare_summary(model)
