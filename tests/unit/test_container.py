@@ -3104,6 +3104,96 @@ def test_redefine_loaded_equation_with_definition(tmp_path):
     m2.close()
 
 
+def _redefinition_values(symbol, i):
+    # Returns the symbol's values on the Python side and on the GAMS side.
+    m = symbol.container
+    in_gams = Parameter(m, domain=i)
+    if isinstance(symbol, Set):
+        in_gams[i].where[symbol[i]] = 1
+        return dict.fromkeys(symbol.toList(), 1.0), in_gams.toDict()
+
+    if isinstance(symbol, Parameter):
+        in_gams[i] = symbol[i]
+        return symbol.toDict(), in_gams.toDict()
+
+    in_gams[i] = symbol.l[i]
+    records = symbol.records
+    return dict(zip(records["i"], records["level"], strict=True)), in_gams.toDict()
+
+
+_REDEFINITION_CASES = {
+    "set": (Set, ["a", "b"], ["b"]),
+    "parameter": (Parameter, [("a", 1), ("b", 2)], [("a", 5)]),
+    "variable": (
+        Variable,
+        pd.DataFrame({"i": ["a", "b"], "level": [1.0, 2.0]}),
+        pd.DataFrame({"i": ["a"], "level": [5.0]}),
+    ),
+    "equation": (
+        Equation,
+        pd.DataFrame({"i": ["a", "b"], "level": [1.0, 2.0]}),
+        pd.DataFrame({"i": ["a"], "level": [5.0]}),
+    ),
+}
+
+
+@pytest.mark.unit
+@pytest.mark.parametrize("kind", _REDEFINITION_CASES)
+def test_redefine_without_records_keeps_records(kind):
+    cls, records, _ = _REDEFINITION_CASES[kind]
+    m = Container()
+    i = Set(m, "i", records=["a", "b"])
+    symbol = cls(m, "s", domain=i, records=records)
+    expected, _ = _redefinition_values(symbol, i)
+
+    assert cls(m, "s", domain=i) is symbol
+    in_python, in_gams = _redefinition_values(symbol, i)
+    assert in_python == in_gams == expected
+
+    # Changing only the description keeps the records as well.
+    cls(m, "s", domain=i, description="new description")
+    assert symbol.description == "new description"
+    in_python, in_gams = _redefinition_values(symbol, i)
+    assert in_python == in_gams == expected
+    m.close()
+
+
+@pytest.mark.unit
+@pytest.mark.parametrize("kind", _REDEFINITION_CASES)
+def test_redefine_without_records_after_assignment(kind):
+    cls, _, _ = _REDEFINITION_CASES[kind]
+    m = Container()
+    i = Set(m, "i", records=["a", "b"])
+    symbol = cls(m, "s", domain=i)
+    if cls is Set:
+        symbol[i] = True
+    elif cls is Parameter:
+        symbol[i] = 7
+    else:
+        symbol.l[i] = 7
+
+    cls(m, "s", domain=i)
+    in_python, in_gams = _redefinition_values(symbol, i)
+    assert in_python == in_gams
+    assert len(in_python) == 2
+    m.close()
+
+
+@pytest.mark.unit
+@pytest.mark.parametrize("kind", _REDEFINITION_CASES)
+def test_redefine_with_records_replaces_records(kind):
+    cls, records, new_records = _REDEFINITION_CASES[kind]
+    m = Container()
+    i = Set(m, "i", records=["a", "b"])
+    symbol = cls(m, "s", domain=i, records=records)
+
+    cls(m, "s", domain=i, records=new_records)
+    in_python, in_gams = _redefinition_values(symbol, i)
+    assert in_python == in_gams
+    assert len(in_python) == 1
+    m.close()
+
+
 @pytest.mark.unit
 def test_failed_run_does_not_leak_extra_options():
     m = Container()
