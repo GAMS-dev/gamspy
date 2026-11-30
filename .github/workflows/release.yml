@@ -82,7 +82,8 @@ jobs:
 
       - name: Read uv Version
         id: uv
-        run: echo "version=$(sed -n 's/^  UV_VERSION: "\(.*\)"$/\1/p' ci/.toolchain.yml)" >> "$GITHUB_OUTPUT"
+        run: |
+          echo "version=$(sed -n 's/^  UV_VERSION: "\(.*\)"$/\1/p' ci/.toolchain.yml)" >> "$GITHUB_OUTPUT"
 
       - name: Set up uv
         uses: astral-sh/setup-uv@v10
