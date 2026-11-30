@@ -1,1 +1,0 @@
-Optimize the discovery of the symbols to send to GAMS.

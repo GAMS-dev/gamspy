@@ -1,1 +1,0 @@
-Write MIRO output data once at exit instead of after every statement, which made each statement as slow as unloading all MIRO outputs.

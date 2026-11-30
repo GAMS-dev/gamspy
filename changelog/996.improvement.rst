@@ -1,1 +1,0 @@
-Build expressions about twice as fast by skipping domain validation when a symbol is indexed with its own declared domain, skipping special-value checks for ordinary float constants, and computing expression domain bookkeeping only when it is needed.

@@ -1,1 +1,0 @@
-Validate solver options without reading the solver's option definition file again on every solve.

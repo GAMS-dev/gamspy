@@ -1,1 +1,0 @@
-Fix numpy array ingestion of scalar parameters, variables and equations whose records are all defaults.
