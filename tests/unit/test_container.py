@@ -1378,6 +1378,25 @@ def test_mcp_serialization(transport) -> None:
 
 
 @pytest.mark.unit
+def test_serialize_matches_equation_to_variable_sequence(tmp_path) -> None:
+    m = Container()
+    x = Variable(m, "x")
+    y = Variable(m, "y")
+    e = Equation(m, "e")
+    e[...] = x + y >= 1
+
+    Model(m, "mcp", problem=Problem.MCP, matches={e: [x, y]})
+
+    serialization_path = os.path.join(tmp_path, "matches_sequence.zip")
+    serialize(m, serialization_path)
+    m2 = deserialize(serialization_path)
+
+    matches = m2.models["mcp"]._matches
+    assert list(matches) == [m2["e"]]
+    assert [variable.name for variable in matches[m2["e"]]] == ["x", "y"]
+
+
+@pytest.mark.unit
 def test_deserialize_variable_with_universe_domain(transport, tmp_path):
     m = transport.container
     t = Set(m, "t", records=["a", "b"])
