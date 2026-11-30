@@ -726,8 +726,6 @@ class DataSymbol(BaseSymbol):
         if description != "":
             self._description = description
 
-        self._records = None
-
     def _redefine_records(
         self,
         records: VarEquRecordsType | None,
