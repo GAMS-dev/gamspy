@@ -130,6 +130,36 @@ def test_parameter_scalar_ndarray(container):
     assert p.toValue() == 5.0
 
 
+def _set_with_unused_categories(container, name, labels, unused):
+    s = Set(container, name, records=labels)
+    s.setRecords(s.records[~s.records["uni"].isin(unused)])
+    # Filtering the records keeps the dropped labels as categories
+    assert s.records["uni"].cat.categories.tolist() == labels
+
+    return s
+
+
+def test_parameter_ndarray_skips_unused_domain_categories(container):
+    i = _set_with_unused_categories(container, "i", ["a", "b", "c", "d"], ["a", "c"])
+    j = Set(container, "j", records=["x", "y"])
+
+    p = Parameter(container, "p", domain=[i], records=np.array([10.0, 20.0]))
+    assert p.toList() == [("b", 10.0), ("d", 20.0)]
+
+    # A zero next to a shifted label must not let the other values slide over
+    zero = Parameter(container, "zero", domain=[i], records=np.array([0.0, 20.0]))
+    assert zero.toList() == [("d", 20.0)]
+
+    p2 = Parameter(container, "p2", domain=[j, i])
+    p2.setRecords(np.array([[1.0, 2.0], [3.0, 4.0]]))
+    assert p2.toList() == [
+        ("x", "b", 1.0),
+        ("x", "d", 2.0),
+        ("y", "b", 3.0),
+        ("y", "d", 4.0),
+    ]
+
+
 def test_parameter_ndarray_validations(container):
     i = Set(container, "i", records=["a", "b"])
     j = Set(container, "j", records=["x", "y"])
@@ -407,6 +437,19 @@ def test_varequ_dict_of_arrays(container):
 
     assert v.records["level"].tolist() == [1.0, 2.0]
     assert v.records["marginal"].tolist() == [0.1, 0.2]
+
+
+def test_varequ_ndarray_skips_unused_domain_categories(container):
+    i = _set_with_unused_categories(container, "i", ["a", "b", "c"], ["a"])
+
+    v = Variable(container, "v", domain=[i], records=np.array([1.0, 2.0]))
+    assert v.records["i"].tolist() == ["b", "c"]
+    assert v.records["level"].tolist() == [1.0, 2.0]
+
+    e = Equation(container, "e", domain=[i])
+    e.setRecords({"level": np.array([0.0, 2.0]), "marginal": np.array([0.0, 3.0])})
+    assert e.records["i"].tolist() == ["c"]
+    assert e.records[["level", "marginal"]].values.tolist() == [[2.0, 3.0]]
 
 
 def test_varequ_dict_of_arrays_keeps_zero_non_defaults(container):

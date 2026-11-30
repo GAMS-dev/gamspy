@@ -1,0 +1,1 @@
+Fix NumPy array records of a Parameter, Variable or Equation being assigned to the wrong elements when a domain set still had unused categories.
