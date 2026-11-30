@@ -650,7 +650,7 @@ class Model(metaclass=ModelConstructor):
                     if isinstance(value, gp.Variable):
                         matches[key.name] = value.name
                     else:
-                        matches[key.name] = (variable.name for variable in value)
+                        matches[key.name] = [variable.name for variable in value]
                 else:
                     assert isinstance(value, gp.Variable)
                     for equation in key:
