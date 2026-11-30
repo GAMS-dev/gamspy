@@ -20,6 +20,7 @@ Bug fixes
 - #991: Fix Parameter.setRecords with a number writing the special values EPS, NA and UNDEF and booleans incorrectly into GAMS code.
 - #992: Fix Variable/Equation.setRecords with a dict of arrays dropping every record whose given attributes are all 0.
 - #993: Fix numpy array ingestion of scalar parameters, variables and equations whose records are all defaults.
+- #999: Fix on prem license server certificate path.
 
 CI/CD changes
 -------------

@@ -285,9 +285,10 @@ def test_install_license(teardown, fresh_venv, temp_license_path):
     assert process.returncode != 0
 
     if platform.system() == "Linux":
+        on_prem_env = {**fresh_venv.env, "GAMSPY_LICENSE_PATH": temp_license_path}
         process = subprocess.run(
             [
-                sys.executable,
+                fresh_venv.python,
                 "-Bm",
                 "gamspy",
                 "install",
@@ -298,15 +299,35 @@ def test_install_license(teardown, fresh_venv, temp_license_path):
                 "-s",
                 "alptest.gams.com",
             ],
+            env=on_prem_env,
             capture_output=True,
             text=True,
         )
         assert process.returncode == 0, process.stderr
 
-        m = Container()
-        with open(m._license_path) as file:
-            license = file.read()
-            assert "alptest.gams.com" in license
+        with open(temp_license_path) as file:
+            assert "alptest.gams.com" in file.read()
+
+        certificate_path = os.path.join(
+            on_prem_env["HOME"], ".local", "share", "GAMSPy", "gamspy_cert.crt"
+        )
+        assert os.path.isfile(certificate_path)
+        assert not os.path.exists(
+            os.path.join(fresh_venv.gamspy_base_dir, "gamslice.crt")
+        )
+
+        process = subprocess.run(
+            [
+                fresh_venv.python,
+                "-Bc",
+                "import gamspy as gp; m = gp.Container(); print(m._network_license)",
+            ],
+            env=on_prem_env,
+            capture_output=True,
+            text=True,
+        )
+        assert process.returncode == 0, process.stderr
+        assert process.stdout.strip() == "True"
 
     # Install free personal license
     process = subprocess.run(
