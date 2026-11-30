@@ -24,7 +24,6 @@ if TYPE_CHECKING:
 
 MIRO_GDX_IN = os.getenv("GAMS_IDC_GDX_INPUT", None)
 MIRO_GDX_OUT = os.getenv("GAMS_IDC_GDX_OUTPUT", None)
-IS_MIRO_INIT = os.getenv("MIRO", False)
 
 
 def get_load_input_str(name: str, gdx_in: str, *, drop_violations: bool = False) -> str:
@@ -39,9 +38,14 @@ def get_load_input_str(name: str, gdx_in: str, *, drop_violations: bool = False)
     return "\n".join(strings)
 
 
-def get_unload_output_str(container: Container) -> str:
+def write_output_gdx(container: Container) -> None:
+    if not container._miro_output_symbols:
+        container._write(cast("str", MIRO_GDX_OUT), symbol_names=[])
+        return
+
     unload_str = ",".join(container._miro_output_symbols)
-    return f"execute_unload '{MIRO_GDX_OUT}' {unload_str}"
+    container._add_statement(f"execute_unload '{MIRO_GDX_OUT}' {unload_str};")
+    container._synch_with_gams()
 
 
 def load_miro_symbol_records(container: Container) -> None:
@@ -65,14 +69,6 @@ def load_miro_symbol_records(container: Container) -> None:
                 and symbol.records is not None
             ):
                 symbol.records.columns = symbol.domain_names + ["value"]
-
-    # Load records of miro output symbols
-    if MIRO_GDX_OUT and container._miro_output_symbols:
-        symbol_str = " ".join(container._miro_output_symbols)
-        container._add_statement(f"$gdxLoad {MIRO_GDX_OUT} {symbol_str}")
-        container._should_load_from(
-            container._miro_output_symbols, source=DataSource.GAMS
-        )
 
     for name in container._miro_input_symbols + container._miro_output_symbols:
         container._data[name]._should_unload_to_gams = False
