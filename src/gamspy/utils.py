@@ -4,6 +4,7 @@ import base64
 import ctypes
 import functools
 import inspect
+import math
 import os
 import platform
 import re
@@ -496,12 +497,14 @@ def _get_unique_name(prefix: str | None = None) -> str:
 def _declaration_plumbing() -> tuple[frozenset[int], tuple[CodeType, ...]]:
     """Ids of every function that sits between a declaration and _get_name_from_stack."""
     import gamspy as gp
+    from gamspy._model import ModelConstructor
     from gamspy._symbols.base import BaseSymbol, SymbolConstructor
 
     plumbing = {
         _get_name_from_stack.__code__,
         gp.Container._get_symbol_name.__code__,
         SymbolConstructor.__call__.__code__,
+        ModelConstructor.__call__.__code__,
         BaseSymbol._resolve_container_and_name.__code__,
         gp.Model.__init__.__code__,
     }
@@ -635,6 +638,10 @@ def _to_list(obj: IndexType) -> list:
 
 
 def _map_special_values(value: float) -> float | str:
+    # A finite nonzero float is never special: EPS is -0.0, NA and UNDEF are NaN.
+    if value and math.isfinite(value):
+        return value
+
     if not get_option("MAP_SPECIAL_VALUES"):
         return value
 

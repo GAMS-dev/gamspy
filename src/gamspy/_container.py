@@ -31,7 +31,6 @@ from gamspy._categoricals import codes_and_categories, union_categories
 from gamspy._config import get_option
 from gamspy._execution import create_execution_engine
 from gamspy._extrinsic import ExtrinsicLibrary
-from gamspy._frozen_model import FrozenModel
 from gamspy._internals import (
     ATTR_PREFIX,
     EQU_TYPE,
@@ -77,7 +76,6 @@ if TYPE_CHECKING:
         VarEquRecordsType,
     )
 
-LOOPBACK = "127.0.0.1"
 IS_MIRO_INIT = int(os.getenv("MIRO", 0))
 MIRO_GDX_IN = os.getenv("GAMS_IDC_GDX_INPUT", None)
 MIRO_GDX_OUT = os.getenv("GAMS_IDC_GDX_OUTPUT", None)
@@ -258,8 +256,6 @@ class Container:
         self._models_solved_in_loop: dict[str, Model] = {}
         self._async_option_file_numbers: set[int] = set()
         self._mpsge_models: list[str] = []
-        if IS_MIRO_INIT:
-            atexit.register(self._write_miro_files)
 
         system_directory = get_system_directory(system_directory)
         add_sysdir_to_path(system_directory)
@@ -276,6 +272,7 @@ class Container:
         self._restart_from: str | None = None
 
         self._data: CasePreservingDict[SymbolType] = CasePreservingDict()
+        self._unload_candidates: dict[int, DataSymbol] = {}
 
         self._options = validation.validate_global_options(options).model_copy()
         if self._options.license is not None:
@@ -304,6 +301,8 @@ class Container:
         self._execution_engine = create_execution_engine(self)
         self._execution_engine.start()
         weakref.finalize(self, self._execution_engine.stop)
+        if IS_MIRO_INIT or MIRO_GDX_OUT:
+            atexit.register(self._write_miro_files_at_exit)
 
         self._is_restarted = False
         if load_from is not None:
@@ -1400,6 +1399,14 @@ class Container:
 
         return bool(lines[0][54] == "+" and lines[4][47] == "N")
 
+    def _get_model(self, name: str) -> Model | None:
+        name = name.casefold()
+        for model in self.models.values():
+            if model.name.casefold() == name:
+                return model
+
+        return None
+
     def _get_symbol_name(self, prefix: str) -> str:
         use_py_var_name = get_option("USE_PY_VAR_NAME")
         if use_py_var_name == "no":
@@ -1409,12 +1416,9 @@ class Container:
         elif use_py_var_name == "yes-or-autogenerate":
             try:
                 name = utils._get_name_from_stack()
-                # if a symbol with the same name exists, autogenerate.
-                try:
-                    _ = self._data[name]
+                # if a symbol or model with the same name exists, autogenerate.
+                if name in self._data or self._get_model(name) is not None:
                     name = prefix + utils._get_unique_name() + "gpauto"
-                except KeyError:
-                    ...
             except ValidationError:
                 name = prefix + utils._get_unique_name() + "gpauto"
         else:
@@ -1439,10 +1443,18 @@ class Container:
         self._execution_engine.interrupt()
 
     def _write_miro_files(self) -> None:
-        # create conf_<model>/<model>_io.json
+        if not self._execution_engine.is_running and self._restart_from is None:
+            return
+
+        if IS_MIRO_INIT:
+            MiroJSONEncoder(self).write_json()
+            miro._write_default_gdx_miro(self)
+        elif MIRO_GDX_OUT:
+            miro.write_output_gdx(self)
+
+    def _write_miro_files_at_exit(self) -> None:
         try:
-            encoder = MiroJSONEncoder(self)
-            encoder.write_json()
+            self._write_miro_files()
         except Exception:
             self._execution_engine.stop()
             traceback.print_exc(file=sys.stderr)
@@ -1483,35 +1495,20 @@ class Container:
 
     def _symbols_to_unload(self) -> list[str]:
         symbol_names: list[str] = []
-        seen: set[str] = set()
+        for order in sorted(self._unload_candidates):
+            symbol = self._unload_candidates[order]
+            if self._data.get(symbol.name) is symbol:
+                # GAMS still has the values from before the frozen solve.
+                if not isinstance(symbol._should_load_from, DataSource):
+                    symbol._load_records()
 
-        # Needed to avoid attribute lookup.
-        append = symbol_names.append
-        seen_add = seen.add
+                if symbol._should_unload_to_gams:
+                    symbol_names.append(symbol.name)
+                    continue
 
-        for name, symbol in self._data.items():
-            # GAMS still has the values from before the frozen solve.
-            if isinstance(symbol._should_load_from, FrozenModel):
-                cast("DataSymbol", symbol)._load_records()
-
-            if not symbol._should_unload_to_gams:
-                continue
-
-            if type(symbol) is gp.Alias:
-                alias_name = symbol._alias_with.name
-
-                if alias_name not in seen:
-                    append(alias_name)
-                    seen_add(alias_name)
-
-            append(name)
-            seen_add(name)
+            del self._unload_candidates[order]
 
         return symbol_names
-
-    def _should_unload_to_gams(self, value: bool = False) -> None:
-        for symbol in self._data.values():
-            symbol._should_unload_to_gams = value
 
     def _should_load_from(
         self, symbol_names: Iterable[str], source: DataSource
@@ -1548,9 +1545,6 @@ class Container:
         if self._options and self._options.seed is not None:
             # Required for correct seeding. Seed can only be set in the first run.
             self._options.seed = None
-
-        if IS_MIRO_INIT:
-            miro._write_default_gdx_miro(self)
 
         return summary
 
@@ -1694,12 +1688,6 @@ class Container:
             strings.append("$offDotScale")
 
         strings.extend(["$offUNDF", "$offMulti"])
-
-        if not IS_MIRO_INIT and MIRO_GDX_OUT:
-            if len(self._miro_output_symbols) == 0:
-                self._write(MIRO_GDX_OUT, symbol_names=[])
-            else:
-                strings.append(miro.get_unload_output_str(self))
 
         gams_string = "\n".join(strings)
 
@@ -2427,6 +2415,7 @@ $endIf
         >>> m.close()           # Closes the connection to the execution engine.
 
         """
+        self._write_miro_files()
         self._restart_from = None
         self._execution_engine.stop()
 

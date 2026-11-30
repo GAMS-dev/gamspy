@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import os
 import re
+import threading
 from collections.abc import Iterable, Sequence
 from enum import IntEnum
 from types import EllipsisType
@@ -17,6 +18,7 @@ from gams.core.opt import (
     optMessageCount,
     optReadDefinition,
     optReadParameterFile,
+    optResetAll,
 )
 
 import gamspy._algebra.expression as expression
@@ -438,7 +440,18 @@ def validate_domain(
 ) -> list[ValidatedIndexType]:
     index_list = utils._to_list(indices)
     index_list = [str(elem) if type(elem) is int else elem for elem in index_list]
-    index_list = _expand_ellipsis_slice(symbol.domain, index_list)
+
+    # Indexing a symbol with its own declared domain is always valid. A scalar
+    # is excluded since it must be indexed with [:] or [...].
+    declared = symbol.domain
+    if (
+        declared
+        and len(index_list) == len(declared)
+        and all(given is d for given, d in zip(index_list, declared, strict=True))
+    ):
+        return index_list
+
+    index_list = _expand_ellipsis_slice(declared, index_list)
 
     if symbol.container is not None and symbol.container._in_loop:
         return index_list
@@ -831,11 +844,15 @@ class OptMsgType(IntEnum):
     USER_ERROR = 9
 
 
-def validate_solver_options(
-    system_directory: str, options_file_name: str, solver: str
-) -> None:
-    if not get_option("VALIDATION"):
-        return
+_option_handles: dict[str, object] = {}
+_option_handles_lock = threading.Lock()
+
+
+def _get_option_handle(system_directory: str, solver: str) -> object:
+    solver_def_file = _get_def_file(system_directory, solver)
+    option_handle = _option_handles.get(solver_def_file)
+    if option_handle is not None:
+        return option_handle
 
     option_handle = new_optHandle_tp()
     rc, msg = optCreateD(option_handle, system_directory, GMS_SSSIZE)
@@ -845,38 +862,53 @@ def validate_solver_options(
         raise RuntimeError(msg)
 
     # Check the validity of the .def file.
-    solver_def_file = _get_def_file(system_directory, solver)
-    if optReadDefinition(option_handle, solver_def_file):  # pragma: no cover
-        msg_list = []
-        for i in range(optMessageCount(option_handle)):
-            msg = optGetMessage(option_handle, i + 1)
+    if optReadDefinition(option_handle, solver_def_file):
+        msg_list = [
+            optGetMessage(option_handle, i + 1)
+            for i in range(optMessageCount(option_handle))
+        ]
+        optFree(option_handle)
 
-            if msg[1] == OptMsgType.DEFINE_ERROR:
-                raise ValidationError(
-                    f"Provided solver name `{solver}` is not installed on your"
-                    f" machine. Install `{solver}` with `gamspy install solver"
-                    f" {solver.lower()}`"
-                )
+        if any(msg[1] == OptMsgType.DEFINE_ERROR for msg in msg_list):
+            raise ValidationError(
+                f"Provided solver name `{solver}` is not installed on your"
+                f" machine. Install `{solver}` with `gamspy install solver"
+                f" {solver.lower()}`"
+            )
 
-            msg_list.append(msg)
-
-        raise RuntimeError(
+        raise RuntimeError(  # pragma: no cover
             f"Error while processing {solver_def_file}. Log messages: {msg_list}"
         )
 
     optClearMessages(option_handle)
+    _option_handles[solver_def_file] = option_handle
 
-    # Check the validity of the parameters
-    if optReadParameterFile(option_handle, options_file_name):
+    return option_handle
+
+
+def validate_solver_options(
+    system_directory: str, options_file_name: str, solver: str
+) -> None:
+    if not get_option("VALIDATION"):
+        return
+
+    with _option_handles_lock:
+        option_handle = _get_option_handle(system_directory, solver)
+
+        # Values read from an earlier options file must not carry over.
+        optResetAll(option_handle)
+        optClearMessages(option_handle)
+
+        # Check the validity of the parameters
+        read_failed = optReadParameterFile(option_handle, options_file_name)
+        msg_list = [
+            optGetMessage(option_handle, i + 1)
+            for i in range(optMessageCount(option_handle))
+        ]
+        optClearMessages(option_handle)
+
+    if read_failed:
         raise RuntimeError(f"Error while reading {options_file_name}")
-
-    msg_list = []
-    for i in range(optMessageCount(option_handle)):
-        msg = optGetMessage(option_handle, i + 1)
-        msg_list.append(msg)
-
-    optClearMessages(option_handle)
-    optFree(option_handle)
 
     if msg_list:
         error_messages = []

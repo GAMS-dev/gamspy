@@ -705,6 +705,37 @@ def test_scalar_setRecords():
     assert p.toValue() == 5
 
 
+def test_scalar_setRecords_number_on_indexed_parameter():
+    m = gp.Container()
+    i = gp.Set(m, "i", records=["a", "b"])
+    q = gp.Parameter(m, "q", domain=i)
+
+    with pytest.raises(ValueError, match="cannot be set with a scalar value"):
+        q.setRecords(5)
+
+
+@pytest.mark.parametrize(
+    "records",
+    [np.array(0.0), np.array(0), pd.DataFrame(columns=["value"])],
+    ids=["float_array", "int_array", "empty_dataframe"],
+)
+def test_scalar_records_without_rows(records):
+    # A zero value is left out of the records, so the scalar has no rows.
+    m = gp.Container()
+    p = gp.Parameter(m, "p", records=records)
+    assert p.records is not None and p.records.empty
+    assert p.getDeclaration() == "Parameter p / 0.0 /;"
+    assert p.toValue() == 0
+    dense = p.toDense()
+    assert dense.shape == () and dense == 0
+
+    q = gp.Parameter(m, "q", records=3.0)
+    q.setRecords(records)
+    r = gp.Parameter(m, "r")
+    r[...] = q + 1
+    assert r.toValue() == 1
+
+
 class UnconvertibleType:
     """A mock object designed to fail pandas DataFrame conversion."""
 
@@ -933,6 +964,52 @@ def test_implicit_parameter_toDense():
 
     # The temporary parameters used internally must not leak into the container.
     assert set(m.data) == {"i", "j", "k", "p", "p3", "v", "e", "s", "a", "q"}
+
+
+def test_attribute_records_from_parent():
+    m = Container()
+    i = Set(m, "i", records=[f"i{k}" for k in range(5)])
+    j = Set(m, "j", records=["a", "b"])
+    x = Variable(m, "x", domain=[i, j])
+    x.l["i0", "a"] = 3
+    x.l["i1", "b"] = gp.SpecialValues.EPS
+    x.l["i2", "a"] = gp.SpecialValues.NA
+    x.l["i2", "b"] = gp.SpecialValues.NEGINF
+    x.m["i3", "b"] = -1
+    x.lo["i4", "a"] = 2
+    e = gp.Equation(m, "e", domain=[i, j])
+    e[i, j] = x[i, j] >= 0
+    e.l[i, j] = x.l[i, j]
+    e.m["i1", "a"] = 4
+
+    for symbol in (x, e):
+        for attr, column in [("l", "level"), ("m", "marginal")]:
+            p = Parameter(m, domain=[i, j])
+            p[i, j] = getattr(symbol, attr)[i, j]
+            expected = p.records.rename(columns={"value": column})
+            pd.testing.assert_frame_equal(getattr(symbol, attr).records, expected)
+            assert np.array_equal(
+                getattr(symbol, attr).toDense(), p.toDense(), equal_nan=True
+            )
+            assert repr(getattr(symbol, attr).toList()) == repr(p.toList())
+
+    z = Variable(m, "z", domain=[i, j])
+    z.lo[i, j] = 1
+    assert z.l.records is None
+    assert z.l.toList() == []
+    assert np.array_equal(z.l.toDense(), np.zeros((5, 2)))
+
+    s = Variable(m, "s")
+    assert s.l.toValue() == 0.0
+    s.l = 0
+    pd.testing.assert_frame_equal(s.l.records, pd.DataFrame({"level": [0.0]}))
+    assert s.l.toList() == [0.0]
+    s.l = 7
+    s.m = gp.SpecialValues.EPS
+    assert s.l.toValue() == 7.0
+    assert gp.SpecialValues.isEps(s.m.toValue())
+    with pytest.raises(TypeError):
+        x.l.toValue()
 
 
 def test_implicit_parameter_toValue():

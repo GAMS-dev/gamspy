@@ -14,6 +14,7 @@ import numpy as np
 import pandas as pd
 
 import gamspy as gp
+import gamspy._algebra.condition as condition
 import gamspy.utils as utils
 from gamspy._algorithms import generate_unique_labels
 from gamspy._categoricals import (
@@ -70,8 +71,12 @@ if TYPE_CHECKING:
         DomainType,
         NormalizedDomainType,
         RecordsSourceType,
+        SymbolType,
         VarEquRecordsType,
     )
+
+
+_declaration_counter = itertools.count()
 
 
 @dataclass(frozen=True, slots=True)
@@ -166,6 +171,10 @@ class BaseSymbol(metaclass=SymbolConstructor):
 
         name = validation.validate_name(name)
         return container, name.lower() if is_miro else name
+
+    @property
+    def where(self: SymbolType) -> condition.Condition:
+        return condition.Condition(self)
 
     def __bool__(self) -> bool:
         raise ValidationError("A symbol cannot be used as a truth value.")
@@ -553,8 +562,27 @@ class BaseSymbol(metaclass=SymbolConstructor):
 class DataSymbol(BaseSymbol):
     """Base class for Set, Parameter, Variable, and Equation."""
 
-    _should_load_from: RecordsSourceType
     _default_domain: ClassVar[Literal["*"] | None] = None
+
+    @property
+    def _should_unload_to_gams(self) -> bool:
+        return self._unload_to_gams
+
+    @_should_unload_to_gams.setter
+    def _should_unload_to_gams(self, value: bool) -> None:
+        self._unload_to_gams = value
+        if value:
+            self._container._unload_candidates[self._declaration_order] = self
+
+    @property
+    def _should_load_from(self) -> RecordsSourceType:
+        return self._load_from
+
+    @_should_load_from.setter
+    def _should_load_from(self, value: RecordsSourceType) -> None:
+        self._load_from = value
+        if not isinstance(value, DataSource):
+            self._container._unload_candidates[self._declaration_order] = self
 
     @property
     @abstractmethod
@@ -592,10 +620,10 @@ class DataSymbol(BaseSymbol):
         is_miro_table: bool = False,
         validate: bool = True,
     ) -> None:
-        import gamspy._algebra.condition as condition
         import gamspy._validation as validation
 
         self._container = self._container_proxy(container)
+        self._declaration_order = next(_declaration_counter)
         self.name = name
         normalized_domain = self._normalize_domain(
             container, domain, default=self._default_domain
@@ -615,7 +643,6 @@ class DataSymbol(BaseSymbol):
         ) = None
         self._should_load_from = DataSource.NONE
         self._should_unload_to_gams = False
-        self.where = condition.Condition(self)
         self._set_miro_flags(
             is_miro_input=is_miro_input,
             is_miro_output=is_miro_output,
@@ -2174,7 +2201,7 @@ class NumericSymbol(DataSymbol):
 class VarEquSymbol(NumericSymbol):
     """Base class for Variable and Equation."""
 
-    _attribute_slots: ClassVar[dict[str, str]]
+    _attribute_cache: dict[str, ImplicitParameter]
 
     @property
     @abstractmethod
@@ -2193,15 +2220,21 @@ class VarEquSymbol(NumericSymbol):
             domain=self.domain,
         )
 
-    def _init_attributes(self: Variable | Equation) -> None:
-        for suffix, slot in self._attribute_slots.items():
-            setattr(self, slot, self._create_attr(suffix))
+    def _init_attributes(self) -> None:
+        self._attribute_cache = {}
+
+    def _attribute(self: Variable | Equation, suffix: str) -> ImplicitParameter:
+        attr = self._attribute_cache.get(suffix)
+        if attr is None:
+            attr = self._create_attr(suffix)
+            self._attribute_cache[suffix] = attr
+
+        return attr
 
     def _update_attr_domains(self) -> None:
-        for suffix, slot in self._attribute_slots.items():
-            getattr(self, slot).__init__(
-                self, name=f"{self.name}.{suffix}", domain=self.domain
-            )
+        parent = cast("Variable | Equation", self)
+        for suffix, attr in self._attribute_cache.items():
+            attr.__init__(parent, name=f"{self.name}.{suffix}", domain=self.domain)
 
     def _deserialize(self, info: dict) -> None:
         super()._deserialize(info)
@@ -2605,9 +2638,14 @@ class VarEquSymbol(NumericSymbol):
         np.ndarray
             A column to a dense numpy.array format
         """
+        from gamspy._symbols.utils import scalar_value
+
         column = self._validate_column(column)
 
         if self.is_scalar and self.records is not None:
-            return self.records.loc[:, column].to_numpy(dtype=float)[0]
+            return np.array(
+                scalar_value(self.records, column, self._default_records[column]),
+                dtype=float,
+            )
 
         return self._toDense(column, self._default_records[column])

@@ -44,6 +44,16 @@ class DomainPlaceHolder:
     indices: list[tuple[str, int]]
 
 
+def _domain_key(d: object) -> object | None:
+    if isinstance(d, str) or is_universe(d):
+        return None
+
+    if isinstance(d, ShiftExpression):
+        return d.parent
+
+    return d
+
+
 # Higher number means higher precedence.
 PRECEDENCE = {
     "..": 0,
@@ -592,19 +602,19 @@ class Expression(operable.Operable):
         self._representation: str | None = None
         self._left_domain: Sequence = []
         self._right_domain: Sequence = []
+        # Most nodes never need these, so they are built on first access.
+        self._shadow_domain_cache: list[DomainPlaceHolder] | None = None
+        self._controlled_domain: list[Set | Alias] | None = None
         self._create_domain()
-        left_control = getattr(left, "controlled_domain", [])
-        right_control = getattr(right, "controlled_domain", [])
-        self.controlled_domain: list[Set | Alias] = list(
-            {*left_control, *right_control}
-        )
         self.container: Container | None = None
         if hasattr(left, "container") and left.container is not None:
             self.container = left.container  # ty: ignore[invalid-assignment]
         elif hasattr(right, "container") and right.container is not None:
             self.container = right.container  # ty: ignore[invalid-assignment]
 
-        self.where = condition.Condition(self)
+    @property
+    def where(self) -> condition.Condition:
+        return condition.Condition(self)
 
     @property
     def representation(self) -> str:
@@ -612,6 +622,46 @@ class Expression(operable.Operable):
             self._representation = create_gams_expression(self)
 
         return self._representation
+
+    @property
+    def controlled_domain(self) -> list[Set | Alias]:
+        if self._controlled_domain is None:
+            left_control = getattr(self.left, "controlled_domain", [])
+            right_control = getattr(self.right, "controlled_domain", [])
+            self._controlled_domain = list({*left_control, *right_control})
+
+        return self._controlled_domain
+
+    @property
+    def _shadow_domain(self) -> list[DomainPlaceHolder]:
+        # For each set in self.domain, the operand positions ("l" or "r", index)
+        # it occupies, so that __getitem__ can substitute indices in place.
+        if self._shadow_domain_cache is None:
+            set_to_index: dict = {}
+            for domain_char, domain_ptr in (
+                ("l", self._left_domain),
+                ("r", self._right_domain),
+            ):
+                for i, d in enumerate(domain_ptr):
+                    key = _domain_key(d)
+                    if key is None:
+                        continue
+
+                    indices = set_to_index.get(key)
+                    if indices is None:
+                        set_to_index[key] = [(domain_char, i)]
+                    else:
+                        indices.append((domain_char, i))
+
+            self._shadow_domain_cache = [
+                DomainPlaceHolder(indices=indices) for indices in set_to_index.values()
+            ]
+
+        return self._shadow_domain_cache
+
+    @_shadow_domain.setter
+    def _shadow_domain(self, value: list[DomainPlaceHolder]) -> None:
+        self._shadow_domain_cache = value
 
     def _create_domain(self) -> None:
         left = self.left
@@ -645,28 +695,15 @@ class Expression(operable.Operable):
             self.dimension = 0
             return
 
-        set_to_index: dict = {}
-        for domain_char, domain_ptr in (
-            ("l", left_domain),
-            ("r", right_domain),
-        ):
-            for i, d in enumerate(domain_ptr):
-                if isinstance(d, str) or is_universe(d):
-                    continue
+        # A dict keeps the first-seen order of the sets while removing duplicates.
+        sets: dict = {}
+        for domain_ptr in (left_domain, right_domain):
+            for d in domain_ptr:
+                key = _domain_key(d)
+                if key is not None:
+                    sets[key] = None
 
-                if isinstance(d, ShiftExpression):
-                    d = d.parent
-
-                indices = set_to_index.get(d)
-                if indices is None:
-                    set_to_index[d] = [(domain_char, i)]
-                else:
-                    indices.append((domain_char, i))
-
-        self._shadow_domain = [
-            DomainPlaceHolder(indices=indices) for indices in set_to_index.values()
-        ]
-        self.domain = list(set_to_index)
+        self.domain = list(sets)
         self.dimension = validation.get_dimension(self.domain)
 
     def __getitem__(self, indices: IndexType) -> Expression:

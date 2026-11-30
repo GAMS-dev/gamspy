@@ -32,53 +32,55 @@ class Operable:
 
     # +, -, /, *, **, %
     def __add__(self, other: OperableType) -> Expression:
-        from gamspy._symbols import Alias, Set
-        from gamspy._symbols.implicits import ImplicitSet
-
-        if isinstance(self, (Alias, Set)) and not isinstance(
-            other, (Alias, Set, ImplicitSet, expression.ShiftExpression)
+        if isinstance(self, (symbols.Alias, symbols.Set)) and not isinstance(
+            other,
+            (
+                symbols.Alias,
+                symbols.Set,
+                implicits.ImplicitSet,
+                expression.ShiftExpression,
+            ),
         ):
             return self.lead(other)
 
-        if isinstance(self, (ImplicitSet, expression.SetExpression)) or isinstance(
-            other, (ImplicitSet, expression.SetExpression)
-        ):
+        if isinstance(
+            self, (implicits.ImplicitSet, expression.SetExpression)
+        ) or isinstance(other, (implicits.ImplicitSet, expression.SetExpression)):
             return expression.SetExpression(self, "+", other)
 
         return expression.Expression(self, "+", other)
 
     def __radd__(self, other: OperableType) -> Expression:
-        from gamspy._symbols.implicits import ImplicitSet
-
-        if isinstance(self, (ImplicitSet, expression.SetExpression)) or isinstance(
-            other, (ImplicitSet, expression.SetExpression)
-        ):
+        if isinstance(
+            self, (implicits.ImplicitSet, expression.SetExpression)
+        ) or isinstance(other, (implicits.ImplicitSet, expression.SetExpression)):
             return expression.SetExpression(other, "+", self)
 
         return expression.Expression(other, "+", self)
 
     def __sub__(self, other: OperableType) -> Expression:
-        from gamspy._symbols import Alias, Set
-        from gamspy._symbols.implicits import ImplicitSet
-
-        if isinstance(self, (Alias, Set)) and not isinstance(
-            other, (Alias, Set, ImplicitSet, expression.ShiftExpression)
+        if isinstance(self, (symbols.Alias, symbols.Set)) and not isinstance(
+            other,
+            (
+                symbols.Alias,
+                symbols.Set,
+                implicits.ImplicitSet,
+                expression.ShiftExpression,
+            ),
         ):
             return self.lag(other)
 
-        if isinstance(self, (ImplicitSet, expression.SetExpression)) or isinstance(
-            other, (ImplicitSet, expression.SetExpression)
-        ):
+        if isinstance(
+            self, (implicits.ImplicitSet, expression.SetExpression)
+        ) or isinstance(other, (implicits.ImplicitSet, expression.SetExpression)):
             return expression.SetExpression(self, "-", other)
 
         return expression.Expression(self, "-", other)
 
     def __rsub__(self, other: OperableType) -> Expression:
-        from gamspy._symbols.implicits import ImplicitSet
-
-        if isinstance(self, (ImplicitSet, expression.SetExpression)) or isinstance(
-            other, (ImplicitSet, expression.SetExpression)
-        ):
+        if isinstance(
+            self, (implicits.ImplicitSet, expression.SetExpression)
+        ) or isinstance(other, (implicits.ImplicitSet, expression.SetExpression)):
             return expression.SetExpression(other, "-", self)
 
         return expression.Expression(other, "-", self)
@@ -93,21 +95,17 @@ class Operable:
         return expression.Expression(other, "/", self)
 
     def __mul__(self, other: OperableType) -> Expression:
-        from gamspy._symbols.implicits import ImplicitSet
-
-        if isinstance(self, (ImplicitSet, expression.SetExpression)) or isinstance(
-            other, (ImplicitSet, expression.SetExpression)
-        ):
+        if isinstance(
+            self, (implicits.ImplicitSet, expression.SetExpression)
+        ) or isinstance(other, (implicits.ImplicitSet, expression.SetExpression)):
             return expression.SetExpression(self, "*", other)
 
         return expression.Expression(self, "*", other)
 
     def __rmul__(self, other: OperableType) -> Expression:
-        from gamspy._symbols.implicits import ImplicitSet
-
-        if isinstance(self, (ImplicitSet, expression.SetExpression)) or isinstance(
-            other, (ImplicitSet, expression.SetExpression)
-        ):
+        if isinstance(
+            self, (implicits.ImplicitSet, expression.SetExpression)
+        ) or isinstance(other, (implicits.ImplicitSet, expression.SetExpression)):
             return expression.SetExpression(other, "*", self)
 
         return expression.Expression(other, "*", self)
@@ -184,9 +182,7 @@ class Operable:
 
     # ~ -> not
     def __invert__(self) -> Expression:
-        from gamspy._symbols.implicits import ImplicitSet
-
-        if isinstance(self, (ImplicitSet, expression.SetExpression)):
+        if isinstance(self, (implicits.ImplicitSet, expression.SetExpression)):
             return expression.SetExpression(None, "not", self)
         return expression.Expression(None, "not", self)
 
@@ -207,3 +203,10 @@ class Operable:
     @abstractmethod
     def gamsRepr(self) -> str:
         """Representation of the symbol in GAMS"""
+
+
+# Imported after Operable is defined: both packages import this module, so a
+# top-level import would be circular. Importing them once here keeps the
+# imports out of the operators that run for every expression node.
+import gamspy._symbols as symbols  # noqa: E402
+import gamspy._symbols.implicits as implicits  # noqa: E402

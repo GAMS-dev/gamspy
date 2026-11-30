@@ -6,6 +6,7 @@ import numpy as np
 from gams.core.gdx import GMS_DT_PAR
 
 import gamspy._algebra.expression as expression
+import gamspy._algebra.number as number
 import gamspy._algebra.operable as operable
 import gamspy._algebra.operation as operation
 import gamspy._symbols as syms
@@ -19,7 +20,7 @@ from gamspy._symbols.base import NumericSymbol
 from gamspy._symbols.equals import equals_parameter
 from gamspy._symbols.generate_records import generate_records_parameter
 from gamspy._symbols.pivot import pivot_parameter
-from gamspy._symbols.utils import _quote_description, assign
+from gamspy._symbols.utils import _quote_description, assign, scalar_value
 from gamspy.exceptions import ValidationError
 
 if TYPE_CHECKING:
@@ -460,7 +461,7 @@ class Parameter(operable.Operable, NumericSymbol):
 
         """
         if self.is_scalar and self.records is not None:
-            return self.records.to_numpy(dtype=float).reshape(self.shape)
+            return np.array(scalar_value(self.records, "value", 0.0), dtype=float)
 
         return self._toDense("value", 0.0)
 
@@ -654,9 +655,14 @@ class Parameter(operable.Operable, NumericSymbol):
         ['seattle', 'san-diego']
 
         """
-        if isinstance(records, (int, float)) and not self._is_frozen_modifiable:
+        if (
+            isinstance(records, (int, float))
+            and self.is_scalar
+            and not self._is_frozen_modifiable
+        ):
             self._check_miro_protection()
-            self._container._add_statement(f"{self.name} = {records};")
+            value = number.Number(float(records)).gamsRepr()
+            self._container._add_statement(f"{self.name} = {value};")
             self._container._synch_with_gams()
             self._should_load_from = DataSource.GAMS
             return
@@ -724,7 +730,7 @@ class Parameter(operable.Operable, NumericSymbol):
             output += " / /"
 
         if self.dimension == 0 and self._records is not None:
-            value = self._records["value"][0]
+            value = scalar_value(self._records, "value", 0.0)
             value = utils._map_special_values(value)
             if isinstance(value, float) and np.isnan(value):
                 value = "Undf"

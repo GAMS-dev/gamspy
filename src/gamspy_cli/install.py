@@ -103,7 +103,7 @@ def install_license(
 
     gamspy_base_dir = gamspy_base.directory
     license_path = os.path.join(utils.DEFAULT_DIR, "gamspy_license.txt")
-    certificate_path = os.path.join(gamspy_base_dir, "gamslice.crt")
+    certificate_path = os.path.join(utils.DEFAULT_DIR, "gamspy_cert.crt")
 
     if is_alp:
         alp_id = license

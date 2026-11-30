@@ -387,6 +387,18 @@ def test_equation_attributes(transport):
     assert pi.infeas.gamsRepr() == "pi.infeas"
 
 
+def test_equation_attributes_are_cached():
+    m = Container()
+    i = Set(m, "i", records=["i1", "i2"])
+    e = Equation(m, "e", domain=i)
+
+    attrs = ("l", "m", "lo", "up", "scale", "stage", "range")
+    attrs += ("slacklo", "slackup", "slack", "infeas")
+    for attr in attrs:
+        assert getattr(e, attr) is getattr(e, attr)
+        assert getattr(e, attr).domain == [i]
+
+
 def test_scalar_attr_assignment(transport):
     m = transport.container
     a = Equation(m, "a")
@@ -1123,6 +1135,12 @@ def test_equation_setrecords_scalar():
     # Set scalar Equation using float
     eq.setRecords(-15.0)
     assert eq.toValue() == -15.0
+
+    # A zero level is left out of the records, so the scalar has no rows.
+    eq.setRecords(np.array(0.0))
+    assert eq.records is not None and eq.records.empty
+    assert eq.toValue() == 0
+    assert eq.toDense() == 0
 
 
 def test_equation_setrecords_array():
