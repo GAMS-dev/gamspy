@@ -966,6 +966,52 @@ def test_implicit_parameter_toDense():
     assert set(m.data) == {"i", "j", "k", "p", "p3", "v", "e", "s", "a", "q"}
 
 
+def test_attribute_records_from_parent():
+    m = Container()
+    i = Set(m, "i", records=[f"i{k}" for k in range(5)])
+    j = Set(m, "j", records=["a", "b"])
+    x = Variable(m, "x", domain=[i, j])
+    x.l["i0", "a"] = 3
+    x.l["i1", "b"] = gp.SpecialValues.EPS
+    x.l["i2", "a"] = gp.SpecialValues.NA
+    x.l["i2", "b"] = gp.SpecialValues.NEGINF
+    x.m["i3", "b"] = -1
+    x.lo["i4", "a"] = 2
+    e = gp.Equation(m, "e", domain=[i, j])
+    e[i, j] = x[i, j] >= 0
+    e.l[i, j] = x.l[i, j]
+    e.m["i1", "a"] = 4
+
+    for symbol in (x, e):
+        for attr, column in [("l", "level"), ("m", "marginal")]:
+            p = Parameter(m, domain=[i, j])
+            p[i, j] = getattr(symbol, attr)[i, j]
+            expected = p.records.rename(columns={"value": column})
+            pd.testing.assert_frame_equal(getattr(symbol, attr).records, expected)
+            assert np.array_equal(
+                getattr(symbol, attr).toDense(), p.toDense(), equal_nan=True
+            )
+            assert repr(getattr(symbol, attr).toList()) == repr(p.toList())
+
+    z = Variable(m, "z", domain=[i, j])
+    z.lo[i, j] = 1
+    assert z.l.records is None
+    assert z.l.toList() == []
+    assert np.array_equal(z.l.toDense(), np.zeros((5, 2)))
+
+    s = Variable(m, "s")
+    assert s.l.toValue() == 0.0
+    s.l = 0
+    pd.testing.assert_frame_equal(s.l.records, pd.DataFrame({"level": [0.0]}))
+    assert s.l.toList() == [0.0]
+    s.l = 7
+    s.m = gp.SpecialValues.EPS
+    assert s.l.toValue() == 7.0
+    assert gp.SpecialValues.isEps(s.m.toValue())
+    with pytest.raises(TypeError):
+        x.l.toValue()
+
+
 def test_implicit_parameter_toValue():
     m = Container()
     i = Set(m, "i", records=["i1", "i2"])
