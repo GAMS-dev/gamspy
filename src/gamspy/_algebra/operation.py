@@ -858,13 +858,13 @@ class Ord(operable.Operable):
         return condition.Condition(self)
 
     def __eq__(self, other: OperableType) -> Expression:
-        return expression.Expression(self, "eq", other)
+        return expression.build_comparison(self, "=e=", other)
 
     def __ge__(self, other: OperableType) -> Expression:
-        return expression.Expression(self, ">=", other)
+        return expression.build_comparison(self, "=g=", other)
 
     def __le__(self, other: OperableType) -> Expression:
-        return expression.Expression(self, "<=", other)
+        return expression.build_comparison(self, "=l=", other)
 
     def __ne__(self, other: OperableType) -> Expression:
         return expression.Expression(self, "ne", other)
@@ -973,13 +973,13 @@ class Card(operable.Operable):
         return condition.Condition(self)
 
     def __eq__(self, other: OperableType) -> Expression:
-        return expression.Expression(self, "eq", other)
+        return expression.build_comparison(self, "=e=", other)
 
     def __ge__(self, other: OperableType) -> Expression:
-        return expression.Expression(self, ">=", other)
+        return expression.build_comparison(self, "=g=", other)
 
     def __le__(self, other: OperableType) -> Expression:
-        return expression.Expression(self, "<=", other)
+        return expression.build_comparison(self, "=l=", other)
 
     def __ne__(self, other: OperableType) -> Expression:
         return expression.Expression(self, "ne", other)

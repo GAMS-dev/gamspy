@@ -1368,6 +1368,50 @@ def test_parameter_eq_variable_in_definition():
     assert r.getAssignment() == "r(i) = q(i) eq p;"
     assert r.toList() == [("i1", 1.0)]
 
+    g = Equation(m, "g", domain=i)
+    g[i] = q[i] == x[i].where[q[i] > 0]
+    assert g.getDefinition() == "g(i) .. q(i) =e= x(i) $ (q(i) > 0);"
+
+    g[i] = p == x[i].where[q[i] > 0]
+    assert g.getDefinition() == "g(i) .. p =e= x(i) $ (q(i) > 0);"
+
+    g[i] = x.l[i] == x[i].where[q[i] > 0]
+    assert g.getDefinition() == "g(i) .. x.l(i) =e= x(i) $ (q(i) > 0);"
+
+
+def test_ord_card_compared_to_variable_in_definition():
+    m = Container()
+    i = Set(m, "i", records=["i1", "i2"])
+    j = Alias(m, "j", i)
+    q = Parameter(m, "q", domain=i, records=[("i1", 2)])
+    x = Variable(m, "x", domain=i)
+
+    e = Equation(m, "e", domain=i)
+    e[i] = Ord(i) >= x[i]
+    assert e.getDefinition() == "e(i) .. ord(i) =g= x(i);"
+
+    e[i] = Ord(i) <= x[i] + 1
+    assert e.getDefinition() == "e(i) .. ord(i) =l= x(i) + 1;"
+
+    e[i] = Ord(i) == Sum(j, x[j])
+    assert e.getDefinition() == "e(i) .. ord(i) =e= sum(j,x(j));"
+
+    e[i] = Card(i) >= x[i].where[q[i] > 0]
+    assert e.getDefinition() == "e(i) .. card(i) =g= x(i) $ (q(i) > 0);"
+
+    e[i] = Card(i) == sqr(x[i])
+    assert e.getDefinition() == "e(i) .. card(i) =e= sqr(x(i));"
+
+    # Comparisons with data stay relational in conditions and assignments.
+    r = Parameter(m, "r", domain=i)
+    r[i] = Ord(i) >= 2
+    assert r.getAssignment() == "r(i) = ord(i) >= 2;"
+    assert r.toList() == [("i2", 1.0)]
+
+    r[i] = gp.Number(1).where[Card(i) == Ord(i) + 0]
+    assert r.getAssignment() == "r(i) = 1 $ (card(i) eq ord(i) + 0);"
+    assert r.toList() == [("i2", 1.0)]
+
 
 def test_scalar_equation_where_definition():
     m = Container()
