@@ -8,7 +8,7 @@ import pandas as pd
 from pandas.api.types import CategoricalDtype
 
 from gamspy._algorithms import cartesian_product, choice_no_replace
-from gamspy._categoricals import used_categories
+from gamspy._symbols.utils import _domain_categorical_dtype, _domain_categories
 from gamspy.exceptions import ValidationError
 
 if TYPE_CHECKING:
@@ -85,35 +85,6 @@ def _set_empty_records(symbol: Set | Parameter | Variable | Equation) -> None:
         )
 
 
-def _get_categories(symobj: Set | Alias | UniverseAlias) -> pd.Index | list[str]:
-    """
-    Helper function to get the labels a domain symbol contributes, as a pandas Index when possible.
-    """
-    from gamspy._symbols import UniverseAlias
-
-    records = symobj.records
-    if isinstance(symobj, UniverseAlias) or symobj.dimension != 1 or records is None:
-        return symobj._getUELs(ignore_unused=True)
-
-    column = records.iloc[:, 0]
-    if not isinstance(column.dtype, CategoricalDtype):
-        return symobj._getUELs(ignore_unused=True)
-
-    # `.array.codes` reads the Categorical's own backing array directly --
-    # `.cat.codes.to_numpy()` wraps the codes in a brand new `pd.Series`
-    # (with its own defensive copy) just to immediately unwrap it again.
-    return used_categories(column.array.codes, column.cat.categories)
-
-
-def _get_categorical_dtype(categories: pd.Index | list[str]) -> CategoricalDtype:
-    if isinstance(categories, pd.Index):
-        # Domain labels are unique by construction, so skip pandas' uniqueness
-        # check -- it dominates the runtime for large domain sets.
-        return CategoricalDtype._from_fastpath(categories=categories, ordered=True)
-
-    return CategoricalDtype(categories, ordered=True)
-
-
 def _validate_cardinality(num_rows: int) -> None:
     """Helper function to reject record counts that cannot even be enumerated."""
     if num_rows > np.iinfo(np.int64).max:
@@ -146,7 +117,7 @@ def _generate_base_dataframe(
 ) -> pd.DataFrame:
     """Helper function to perform cartesian products, density sampling, and categorical conversions."""
 
-    categories = [_get_categories(symobj) for symobj in domain]
+    categories = [_domain_categories(symobj) for symobj in domain]
 
     if isinstance(density, (int, float)):
         # A scalar density samples rows out of the cartesian product of the complete domains.
@@ -171,7 +142,9 @@ def _generate_base_dataframe(
     # in-bounds by construction: skip the validation pandas would otherwise run.
     data = {
         x: pd.Categorical.from_codes(
-            codes=codes[x], dtype=_get_categorical_dtype(categories[x]), validate=False
+            codes=codes[x],
+            dtype=_domain_categorical_dtype(categories[x]),
+            validate=False,
         )
         for x in range(len(domain))
     }
