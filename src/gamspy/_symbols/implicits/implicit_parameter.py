@@ -1,7 +1,10 @@
 from __future__ import annotations
 
 import logging
-from typing import TYPE_CHECKING
+from typing import TYPE_CHECKING, cast
+
+import numpy as np
+import pandas as pd
 
 import gamspy._algebra.expression as expression
 import gamspy._algebra.operable as operable
@@ -19,9 +22,6 @@ from gamspy.math.matrix import _transpose
 
 if TYPE_CHECKING:
     from collections.abc import Sequence
-
-    import numpy as np
-    import pandas as pd
 
     from gamspy import Alias, Equation, Parameter, Set, Variable
     from gamspy._algebra.expression import Expression
@@ -181,8 +181,55 @@ class ImplicitParameter(ImplicitSymbol, operable.Operable):
     def __repr__(self) -> str:
         return f"ImplicitParameter(parent={self.parent}, name='{self.name}', domain={self.domain}, permutation={self.permutation}), parent_scalar_domains={self.parent_scalar_domains})"
 
+    def _parent_column(self) -> str | None:
+        # A missing record has level and marginal 0, so for these the parent's
+        # nonzeros are exactly what assigning the attribute in GAMS would give.
+        parent = self.parent
+        if (
+            not isinstance(parent, (syms.Variable, syms.Equation))
+            or self.permutation is not None
+            or self._scalar_domains
+            or len(self.domain) != len(parent.domain)
+            or any(a is not b for a, b in zip(self.domain, parent.domain, strict=True))
+        ):
+            return None
+
+        return {"l": "level", "m": "marginal"}.get(self.name.rpartition(".")[2])
+
+    def _records_from_parent(self, column: str) -> pd.DataFrame | None:
+        records = self.parent.records
+        if records is None:
+            return None
+
+        dimension = self.parent.dimension
+        records = records[[*records.columns[:dimension], column]]
+        if dimension == 0:
+            return records
+
+        values = records[column].to_numpy()
+        records = records[(values != 0) | np.signbit(values)].reset_index(drop=True)
+        if records.empty:
+            return None
+
+        for name in records.columns[:dimension]:
+            labels = records[name].cat
+            codes = labels.codes.to_numpy()
+            used = np.bincount(codes, minlength=len(labels.categories)) > 0
+            if not used.all():
+                records[name] = pd.Categorical.from_codes(
+                    (np.cumsum(used) - 1)[codes],
+                    categories=labels.categories[used],
+                    ordered=labels.ordered,
+                )
+
+        return records
+
     @property
     def records(self) -> pd.DataFrame | None:
+        column = self._parent_column()
+        if column is not None:
+            return self._records_from_parent(column)
+
         if self.parent.records is None:
             return None
 
@@ -258,6 +305,10 @@ class ImplicitParameter(ImplicitSymbol, operable.Operable):
         [2. 5.]
 
         """
+        column = self._parent_column()
+        if column is not None:
+            return cast("Variable | Equation", self.parent).toDense(column)
+
         if isinstance(self.parent, (syms.Set, syms.Alias)):
             # Set attributes (e.g. i.pos) are indexed by the parent set.
             domain: list = [self.parent]
@@ -295,6 +346,11 @@ class ImplicitParameter(ImplicitSymbol, operable.Operable):
         np.float64(2.0)
 
         """
+        column = self._parent_column()
+        if column is not None and self.parent.dimension == 0:
+            records = self._records_from_parent(column)
+            return np.float64(0.0) if records is None else records[column].iloc[0]
+
         if isinstance(self.parent, (syms.Set, syms.Alias)):
             # Set attributes (e.g. i.pos) are indexed by the parent set.
             domain: list = [self.parent]
@@ -329,6 +385,17 @@ class ImplicitParameter(ImplicitSymbol, operable.Operable):
         [('i1', 2.0), ('i2', 5.0)]
 
         """
+        column = self._parent_column()
+        if column is not None:
+            records = self._records_from_parent(column)
+            if records is None:
+                return []
+
+            if self.parent.dimension == 0:
+                return list(records[column])
+
+            return list(records.itertuples(index=False, name=None))
+
         if self.parent.records is None:
             return []
 

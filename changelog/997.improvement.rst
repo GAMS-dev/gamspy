@@ -1,0 +1,1 @@
+Read the levels and marginals of a variable or equation over its own domain from the symbol records instead of running a GAMS job.
