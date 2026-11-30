@@ -1,0 +1,1 @@
+Fix equation definitions that compare Ord, or Card on the left side with a variable term on the right side.

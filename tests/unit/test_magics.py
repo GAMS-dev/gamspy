@@ -1,10 +1,12 @@
 from __future__ import annotations
 
+import numpy as np
 import pytest
 
 import gamspy as gp
 import gamspy._algebra.expression as expression
 from gamspy import Container, Parameter, Set, Variable
+from gamspy.exceptions import ValidationError
 from gamspy.math import sqr
 
 pytestmark = pytest.mark.unit
@@ -212,3 +214,53 @@ def test_magics(transport):
     a = gp.Parameter(m)
     a[...] = gp.Number(2) != 0
     assert a.toValue() == 1
+
+
+def test_mod_with_number_on_left():
+    m = Container()
+    i = Set(m, "i", records=["i1", "i2"])
+    b = Parameter(m, "b", domain=i, records=[("i1", 3), ("i2", 4)])
+    x = Variable(m, "x", domain=i)
+
+    assert (7 % b[i]).gamsRepr() == "mod(7,b(i))"
+    assert (7.5 % x[i]).gamsRepr() == "mod(7.5,x(i))"
+
+    c = Parameter(m, "c", domain=i)
+    c[i] = 7 % b[i]
+    assert c.toList() == [("i1", 1.0), ("i2", 3.0)]
+
+
+def test_numpy_scalar_operands():
+    m = Container()
+    i = Set(m, "i", records=["i1", "i2"])
+    b = Parameter(m, "b", domain=i, records=[("i1", 1), ("i2", 2)])
+    x = Variable(m, "x", domain=i)
+
+    # NumPy scalar on the left: NumPy defers to the GAMSPy operator.
+    assert (np.float64(2) * x[i]).gamsRepr() == "2.0 * x(i)"
+    assert (np.int64(2) + b[i]).gamsRepr() == "2 + b(i)"
+    assert (np.float64(2) >= x[i]).gamsRepr() == "x(i) =l= 2.0"
+    assert (np.int64(2) == x[i]).gamsRepr() == "x(i) =e= 2"
+    assert (np.int64(7) % b[i]).gamsRepr() == "mod(7,b(i))"
+    assert (np.int64(2) ** b[i]).gamsRepr() == "rPower(2,b(i))"
+
+    # NumPy scalars that are not Python floats on the right.
+    assert (x[i] * np.int64(2)).gamsRepr() == "x(i) * 2"
+    assert (x[i] >= np.int32(2)).gamsRepr() == "x(i) =g= 2"
+    assert (x[i] - np.float32(0.5)).gamsRepr() == "x(i) - 0.5"
+    assert (b[i] + np.float32("inf")).gamsRepr() == "b(i) + INF"
+
+    e = gp.Equation(m, "e", domain=i)
+    e[i] = np.int64(2) * x[i] >= np.int64(1)
+    assert e.getDefinition() == "e(i) .. 2 * x(i) =g= 1;"
+
+    c = Parameter(m, "c", domain=i)
+    c[i] = np.int64(3) * b[i] + np.float64(0.5)
+    assert c.toList() == [("i1", 3.5), ("i2", 6.5)]
+
+    # NumPy arrays are not scalars and cannot be used as operands.
+    arr = np.array([1, 2])
+    with pytest.raises(ValidationError, match="NumPy arrays"):
+        _ = arr * x[i]
+    with pytest.raises(ValidationError, match="NumPy arrays"):
+        _ = x[i] >= arr
