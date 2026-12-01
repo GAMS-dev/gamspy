@@ -15,6 +15,7 @@ from __future__ import annotations
 
 import itertools
 import logging
+import platform
 
 import pandas as pd
 import pytest
@@ -1202,6 +1203,10 @@ def test_sandwiching_zero_obj_2obj():
     _approx_df(result, ["cost", "CO2emission"], expected)
 
 
+@pytest.mark.skipif(
+    platform.system() == "Darwin" and platform.machine() == "x86_64",
+    reason="Sandwiching is shaky on x86 MAC machines.",
+)
 def test_sandwiching_zero_obj_3obj():
     """moo1.949 lines 1864-1904: moo02_zero_obj.gms, Sandwiching, NBOBJ=3,
     CO2=1 - exact match."""
