@@ -6,9 +6,7 @@ from typing import TYPE_CHECKING, cast
 import numpy as np
 import pandas as pd
 
-import gamspy.utils as utils
-from gamspy import Model, Sense
-from gamspy._symbols import Parameter
+from gamspy import Sense
 
 from ._payoff import compute_payoff_table
 from ._savepoint import SavepointRecorder
@@ -19,6 +17,7 @@ if TYPE_CHECKING:
     from typing import TextIO
 
     from gamspy._multi_objective import MultiObjectiveOptions, RandomWeightingOptions
+    from gamspy._symbols import Parameter
     from gamspy._symbols.implicits import ImplicitParameter
 
 logger = logging.getLogger("MULTI-OBJECTIVE")
@@ -69,14 +68,7 @@ class RandomWeighting(BaseAlgorithm):
             )
         else:
             # Scalar weight parameter per (active) objective
-            weights = [
-                Parameter(
-                    self.moo_model.container,
-                    utils._get_unique_name("weights"),
-                    records=1.0,
-                )
-                for _ in range(num_objs)
-            ]
+            weights = [self.moo_model._temp_parameter(1.0) for _ in range(num_objs)]
 
             # Normalized (min/max-scaled) weighted-sum; each term
             # is 0 at that objective's utopia value and grows toward the sign
@@ -91,9 +83,7 @@ class RandomWeighting(BaseAlgorithm):
             ]
             weighted_sum = weighted_sum_expr(weights, terms)
 
-            model = Model(
-                container=self.moo_model.container,
-                name=utils._get_unique_name("randomweighting"),
+            model = self.moo_model._temp_model(
                 description=self.moo_model.description,
                 problem=self.moo_model.problem,
                 equations=self.moo_model._equations,

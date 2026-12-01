@@ -4,9 +4,7 @@ import logging
 import math
 from typing import TYPE_CHECKING
 
-import gamspy.utils as utils
-from gamspy import Model, Sense
-from gamspy._symbols import Parameter
+from gamspy import Sense
 
 from ._solve_helpers import level_of, sense_sign, solve_with_fallback, weighted_sum_expr
 
@@ -14,11 +12,13 @@ if TYPE_CHECKING:
     from pathlib import Path
     from typing import TextIO
 
+    from gamspy import Model
     from gamspy._multi_objective import (
         MultiObjectiveModel,
         MultiObjectiveOptions,
         _ResolvedObjective,
     )
+    from gamspy._symbols import Parameter
     from gamspy._symbols.implicits import ImplicitParameter
 
 logger = logging.getLogger("MULTI-OBJECTIVE")
@@ -54,16 +54,11 @@ def build_weighted_sum_model(
     objectives = list(moo_model._objectives)
     n = len(objectives)
 
-    activeobj = [
-        Parameter(moo_model.container, utils._get_unique_name("activeobj"), records=0.0)
-        for _ in range(n)
-    ]
+    activeobj = [moo_model._temp_parameter(0.0) for _ in range(n)]
     signed_vars = [sense_sign(obj) * obj.variable for obj in objectives]
     objective_expr = weighted_sum_expr(activeobj, signed_vars)
 
-    payoff_model = Model(
-        container=moo_model.container,
-        name=utils._get_unique_name("payoff"),
+    payoff_model = moo_model._temp_model(
         description=moo_model.description,
         problem=moo_model.problem,
         equations=moo_model._equations,

@@ -4,6 +4,7 @@ import sys
 import threading
 from collections import Counter
 from collections.abc import Sequence
+from contextlib import ExitStack
 from dataclasses import dataclass
 from pathlib import Path
 from typing import TextIO, cast
@@ -12,13 +13,12 @@ from pydantic import BaseModel, ConfigDict, Field, field_validator
 
 import gamspy as gp
 import gamspy._validation as validation
-import gamspy.utils as utils
 from gamspy import Sense
 from gamspy._algebra.expression import Expression
 from gamspy._algebra.operation import Operation
-from gamspy._container import Container
+from gamspy._container import Container, _TempT
 from gamspy._model import Model, Problem
-from gamspy._symbols import Equation, Variable
+from gamspy._symbols import Equation, Parameter, Variable
 from gamspy._symbols.implicits import ImplicitVariable
 from gamspy.exceptions import ValidationError
 from gamspy.math import MathOp
@@ -339,22 +339,6 @@ class _ResolvedObjective:
     variable: Variable
 
 
-def _materialize_objective_variable(
-    container: Container,
-    expression: Variable | ImplicitVariable | Expression | Operation | MathOp,
-) -> tuple[Variable, Equation]:
-    """Returns a free variable and the equation that sets it to `expression`.
-    The methods change the bounds of this variable, never those of the
-    user's own variables."""
-    variable = Variable(container, utils._get_unique_name("objective_var"))
-    equation = Equation(
-        container,
-        utils._get_unique_name("objective_eq"),
-        definition=expression == variable,
-    )
-    return variable, equation
-
-
 class MultiObjectiveModel:
     """
     Multi-Objective GAMSPy Model.
@@ -453,14 +437,47 @@ class MultiObjectiveModel:
         # by internal variables, and `equations` plus their defining equations.
         self._objectives: list[_ResolvedObjective] = []
         self._equations: list[Equation] = []
+        self._temp_stack = ExitStack()
+
+    def _temp_symbol(self, cls: type[_TempT], **kwargs: str) -> _TempT:
+        return self._temp_stack.enter_context(
+            self.container._temp_symbol(cls, **kwargs)
+        )
+
+    def _temp_parameter(self, value: float, description: str = "") -> Parameter:
+        parameter = self._temp_symbol(Parameter, description=description)
+        parameter.setRecords(value)
+        return parameter
+
+    def _temp_model(
+        self,
+        *,
+        problem: Problem | str,
+        equations: Sequence[Equation],
+        sense: Sense,
+        objective: Variable | Expression,
+        description: str = "",
+    ) -> Model:
+        return self._temp_stack.enter_context(
+            self.container._temp_model(
+                problem=problem,
+                equations=equations,
+                sense=sense,
+                objective=objective,
+                description=description,
+            )
+        )
 
     def _materialize_objectives(self) -> None:
+        """Backs every objective by a free variable and the equation that sets
+        it to the objective's expression. The methods change the bounds of
+        this variable, never those of the user's own variables."""
         self._objectives = []
         self._equations = list(self.equations)
         for obj in self.objectives:
-            variable, equation = _materialize_objective_variable(
-                self.container, obj.expression
-            )
+            variable = self._temp_symbol(Variable)
+            equation = self._temp_symbol(Equation)
+            equation[...] = obj.expression == variable
             self._objectives.append(
                 _ResolvedObjective(cast("str", obj.name), Sense(obj.sense), variable)
             )
@@ -564,33 +581,22 @@ class MultiObjectiveModel:
             output_handler.setFormatter(formatter)
             logger.addHandler(output_handler)
 
-        # Every symbol and model MOO creates (the internal objective
-        # variables and the methods' helpers) lives in the user's container
-        # only during the solve. They are removed afterwards, like core
-        # removes its own temporary symbols, so they can't affect later
-        # models.
-        container = self.container
-        symbols_before = set(container._data)
-        models_before = set(container.models)
         try:
-            self._materialize_objectives()
-            logger.debug(f"Starting MOO solve using method: {method!r}")
-            logger.debug(f"method_options: {method_options}")
-            logger.debug(f"moo_options: {moo_options}")
+            with ExitStack() as temp_stack:
+                self._temp_stack = temp_stack
+                self._materialize_objectives()
+                logger.debug(f"Starting MOO solve using method: {method!r}")
+                logger.debug(f"method_options: {method_options}")
+                logger.debug(f"moo_options: {moo_options}")
 
-            return method_instance.run(
-                method_options=method_options,
-                moo_options=moo_options,
-                solver=solver,
-                solver_options=solver_options,
-                output=output,
-            )
+                return method_instance.run(
+                    method_options=method_options,
+                    moo_options=moo_options,
+                    solver=solver,
+                    solver_options=solver_options,
+                    output=output,
+                )
         finally:
-            for symbol_name in set(container._data) - symbols_before:
-                del container._data[symbol_name]
-                Model._autogen_symbols.discard(symbol_name)
-            for model_name in set(container.models) - models_before:
-                del container.models[model_name]
             self._objectives = []
             self._equations = []
             if output_handler is not None:
