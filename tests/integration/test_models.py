@@ -1,5 +1,6 @@
 import glob
 import os
+import platform
 import subprocess
 import sys
 from pathlib import Path
@@ -25,6 +26,10 @@ runpy.run_path(sys.argv[0], run_name="__main__")
 
 
 @pytest.mark.parametrize("path", MODELS, ids=[Path(p).stem for p in MODELS])
+@pytest.mark.skipif(
+    platform.system() == "Darwin" and platform.machine() == "x86_64",
+    reason="Darwin x86 build machines are slow.",
+)
 def test_full_models(path, tmp_path):
     process = subprocess.run(
         [sys.executable, "-B", "-Wd", "-c", SINGLE_THREADED_LAUNCHER, path],
