@@ -1430,14 +1430,46 @@ class Container:
 
     @contextmanager
     def _temp_symbol(
-        self, cls: type[_TempT], domain: DomainType | None = None
+        self, cls: type[_TempT], domain: DomainType | None = None, **kwargs: str
     ) -> Generator[_TempT]:
         name = "autotemp" + utils._get_unique_name()
-        symbol = cls._constructor_bypass(self, name, domain=domain)
+        symbol = cls._constructor_bypass(self, name, domain=domain, **kwargs)
         try:
             yield symbol
         finally:
             del self._data[name]
+            companion = name + "_var"
+            if companion in self._frozen_companions:
+                self._data.pop(companion, None)
+                self._frozen_companions.discard(companion)
+
+    @contextmanager
+    def _temp_model(
+        self,
+        *,
+        problem: Problem | str,
+        equations: Sequence[Equation],
+        sense: Sense | str,
+        objective: Variable | Expression | Operation,
+        description: str = "",
+    ) -> Generator[Model]:
+        model = gp.Model(
+            self,
+            name="autotemp" + utils._get_unique_name(),
+            description=description,
+            problem=problem,
+            equations=equations,
+            sense=sense,
+            objective=objective,
+        )
+        try:
+            yield model
+        finally:
+            del self.models[model.name]
+            for name in (f"{model.name}_objective_variable", f"{model.name}_objective"):
+                if name in gp.Model._autogen_symbols:
+                    del self._data[name]
+                    gp.Model._autogen_symbols.discard(name)
 
     def _interrupt(self) -> None:
         self._execution_engine.interrupt()

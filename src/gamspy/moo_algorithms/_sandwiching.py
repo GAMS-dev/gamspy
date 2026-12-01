@@ -5,9 +5,8 @@ from typing import TYPE_CHECKING, TypedDict
 
 import numpy as np
 
-import gamspy.utils as utils
-from gamspy import Model, Sense
-from gamspy._symbols import Equation, Parameter, Variable
+from gamspy import Sense
+from gamspy._symbols import Equation, Variable
 from gamspy.exceptions import ValidationError
 
 from ._solve_helpers import (
@@ -21,7 +20,9 @@ if TYPE_CHECKING:
     from pathlib import Path
     from typing import TextIO
 
+    from gamspy import Model
     from gamspy._multi_objective import MultiObjectiveModel, _ResolvedObjective
+    from gamspy._symbols import Parameter
 
 logger = logging.getLogger("MULTI-OBJECTIVE")
 
@@ -62,27 +63,19 @@ def build_weighted_sum_model(
     Returns `(model, weights, scaled_objv, ws_objv)`. The caller is
     responsible for `model.freeze(modifiables=weights)`.
     """
-    container = moo_model.container
     n = len(active_objectives)
 
-    weights = [
-        Parameter(container, utils._get_unique_name("weights"), records=0.0)
-        for _ in range(n)
-    ]
-    scaled_objv = [
-        Variable(container, utils._get_unique_name("scaled_objv"), type="Free")
-        for _ in range(n)
-    ]
+    weights = [moo_model._temp_parameter(0.0) for _ in range(n)]
+    scaled_objv = [moo_model._temp_symbol(Variable) for _ in range(n)]
     u = [
-        Variable(
-            container,
-            utils._get_unique_name("u"),
+        moo_model._temp_symbol(
+            Variable,
             type="Positive",
             description="additional decision variable for conification",
         )
         for _ in range(n)
     ]
-    ws_objv = Variable(container, utils._get_unique_name("ws_objv"), type="Free")
+    ws_objv = moo_model._temp_symbol(Variable)
 
     constraints = []
     for i, obj in enumerate(active_objectives):
@@ -91,10 +84,8 @@ def build_weighted_sum_model(
         # scaled objective including the direction -> scaled_objV is used
         # for calculations in the objective space (convex hull, hyperplanes,
         # normals, etc.)
-        scale_eq = Equation(
-            container,
-            utils._get_unique_name("scale_eq"),
-            description="scaled objective functions",
+        scale_eq = moo_model._temp_symbol(
+            Equation, description="scaled objective functions"
         )
         scale_eq[...] = (direction * (obj.variable - minobj[i]) - u[i]) / range_[
             i
@@ -105,32 +96,24 @@ def build_weighted_sum_model(
         # dominated objective space to reduce the number of dominated points
         # found for more than two objectives
         if direction == -1:
-            bound_eq = Equation(
-                container,
-                utils._get_unique_name("bound_eq"),
-                description="upper bound for objective functions (min)",
+            bound_eq = moo_model._temp_symbol(
+                Equation, description="upper bound for objective functions (min)"
             )
             bound_eq[...] = obj.variable + u[i] <= maxobj[i]
         else:
-            bound_eq = Equation(
-                container,
-                utils._get_unique_name("bound_eq"),
-                description="lower bound for objective functions (max)",
+            bound_eq = moo_model._temp_symbol(
+                Equation, description="lower bound for objective functions (max)"
             )
             bound_eq[...] = obj.variable - u[i] >= minobj[i]
         constraints.append(bound_eq)
 
-    ws_eq = Equation(
-        container,
-        utils._get_unique_name("ws_eq"),
-        description="weighted sum of scaled objectives to be maximized",
+    ws_eq = moo_model._temp_symbol(
+        Equation, description="weighted sum of scaled objectives to be maximized"
     )
     ws_eq[...] = ws_objv == weighted_sum_expr(weights, scaled_objv)
     constraints.append(ws_eq)
 
-    model = Model(
-        container=container,
-        name=utils._get_unique_name("sandwiching"),
+    model = moo_model._temp_model(
         description=moo_model.description,
         problem=moo_model.problem,
         equations=moo_model._equations + constraints,
@@ -156,53 +139,35 @@ def build_ops_model(
     The vertices of a hyperplane of the IPS are as many as we have
     objectives.
     """
-    container = moo_model.container
     n_active = len(active_objectives)
     ops_normal = [
-        Parameter(
-            container,
-            utils._get_unique_name("ops_normal"),
-            records=0.0,
+        moo_model._temp_parameter(
+            0.0,
             description="outward normal of the hyperplane connecting vertices of the IPS",
         )
         for _ in range(n_active)
     ]
     y = [
-        Variable(
-            container,
-            utils._get_unique_name("y"),
-            type="Free",
+        moo_model._temp_symbol(
+            Variable,
             description="objectives that by maximizing provide a point on the "
             "OPS with the maximum distance to the considered hyperplane of "
             "the IPS",
         )
         for _ in range(n_active)
     ]
-    ws_y = Variable(
-        container,
-        utils._get_unique_name("ws_y"),
-        type="Free",
-        description="weighted sum of objectives to be maximized",
+    ws_y = moo_model._temp_symbol(
+        Variable, description="weighted sum of objectives to be maximized"
     )
     ops_weights = [
         [
-            Parameter(
-                container,
-                utils._get_unique_name("ops_weights"),
-                records=0.0,
-                description="weights per vertex",
-            )
+            moo_model._temp_parameter(0.0, description="weights per vertex")
             for _ in range(n_active)
         ]
         for _ in range(n_active)
     ]
     ops_beta = [
-        Parameter(
-            container,
-            utils._get_unique_name("ops_beta"),
-            records=0.0,
-            description="weighted sum of vertex",
-        )
+        moo_model._temp_parameter(0.0, description="weighted sum of vertex")
         for _ in range(n_active)
     ]
 
@@ -210,15 +175,11 @@ def build_ops_model(
     # hyperplanes of the OPS (initial bounding box of the OPS)
     constraints = []
     for i, obj in enumerate(active_objectives):
-        up_eq = Equation(
-            container,
-            utils._get_unique_name("up_eq"),
-            description="upper bound for scaled objectives",
+        up_eq = moo_model._temp_symbol(
+            Equation, description="upper bound for scaled objectives"
         )
-        lo_eq = Equation(
-            container,
-            utils._get_unique_name("lo_eq"),
-            description="lower bound for scaled objectives",
+        lo_eq = moo_model._temp_symbol(
+            Equation, description="lower bound for scaled objectives"
         )
         if sense_sign(obj) == -1:
             up_eq[...] = y[i] <= 0
@@ -231,21 +192,17 @@ def build_ops_model(
 
     # Relevant subset of halfspaces of the OPS
     for v in range(n_active):
-        vertex_eq = Equation(
-            container,
-            utils._get_unique_name("vertex_eq"),
-            description="relevant subset of halfspaces of the OPS",
+        vertex_eq = moo_model._temp_symbol(
+            Equation, description="relevant subset of halfspaces of the OPS"
         )
         vertex_eq[...] = weighted_sum_expr(ops_weights[v], y) <= ops_beta[v]
         constraints.append(vertex_eq)
 
-    ws_eq = Equation(container, utils._get_unique_name("ws_eq"))
+    ws_eq = moo_model._temp_symbol(Equation)
     ws_eq[...] = ws_y == weighted_sum_expr(ops_normal, y)
     constraints.append(ws_eq)
 
-    model = Model(
-        container=container,
-        name=utils._get_unique_name("sandwiching_ops"),
+    model = moo_model._temp_model(
         problem="LP",
         equations=constraints,
         sense=Sense.MAX,

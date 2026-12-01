@@ -7,9 +7,8 @@ from typing import TYPE_CHECKING, cast
 
 import pandas as pd
 
-import gamspy.utils as utils
-from gamspy import Model, ModelStatus, Sense
-from gamspy._symbols import Equation, Parameter, Variable
+from gamspy import ModelStatus, Sense
+from gamspy._symbols import Equation, Variable
 from gamspy.exceptions import ValidationError
 
 from ._payoff import compute_payoff_table
@@ -22,6 +21,7 @@ if TYPE_CHECKING:
     from typing import TextIO
 
     from gamspy._multi_objective import Augmecon2Options, MultiObjectiveOptions
+    from gamspy._symbols import Parameter
     from gamspy._symbols.implicits import ImplicitParameter
 
 logger = logging.getLogger("MULTI-OBJECTIVE")
@@ -93,24 +93,14 @@ class AUGMECON2(BaseAlgorithm):
             n_objm1 = len(objm1)
             objm1_names = [obj.name for obj in objm1]
 
-            container = self.moo_model.container
-            sl = [
-                Variable(
-                    container,
-                    utils._get_unique_name("sl"),
-                    type="Positive",
-                    records=0.0,
-                )
-                for _ in objm1
-            ]
-            rhs_params = [
-                Parameter(container, utils._get_unique_name("rhs"), records=0.0)
-                for _ in objm1
-            ]
+            sl = [self.moo_model._temp_symbol(Variable, type="Positive") for _ in objm1]
+            for slack in sl:
+                slack.setRecords(0.0)
+            rhs_params = [self.moo_model._temp_parameter(0.0) for _ in objm1]
 
             constraints = []
             for k, obj in enumerate(objm1):
-                eq = Equation(container, utils._get_unique_name("eps_eq"))
+                eq = self.moo_model._temp_symbol(Equation)
                 eq[...] = obj.variable - sense_sign(obj) * sl[k] == rhs_params[k]
                 constraints.append(eq)
 
@@ -124,9 +114,7 @@ class AUGMECON2(BaseAlgorithm):
                 epsilon_weights, sl
             )
 
-            model = Model(
-                container=self.moo_model.container,
-                name=utils._get_unique_name("augmecon2"),
+            model = self.moo_model._temp_model(
                 description=self.moo_model.description,
                 problem=self.moo_model.problem,
                 equations=self.moo_model._equations + constraints,
