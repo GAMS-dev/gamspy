@@ -18,6 +18,7 @@ fundamental GAMSPy ideas and philosophy.
    ./special_features
    ./miro
    ./frozen_model
+   ./multi_objective
    ./external_equations
    ./extrinsic_functions
    ./formulations

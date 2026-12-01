@@ -74,7 +74,8 @@ def test_model(transport):
     demand[j] = Sum(i, x[i, j]) >= b[j]
 
     with pytest.raises(
-        TypeError, match=r"Container must of type `Container` but found <class 'str'>"
+        TypeError,
+        match=r"Container must be of type `Container` but found <class 'str'>",
     ):
         Model(container="invalidtype")
 
