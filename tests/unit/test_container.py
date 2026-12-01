@@ -3249,3 +3249,32 @@ def test_failed_records_leave_no_temp_symbol():
     a[i] = 2
     assert a.toList() == [("i1", 2.0), ("i2", 2.0)]
     m.close()
+
+
+@pytest.mark.unit
+def test_temp_model_and_frozen_temp_parameter_leave_no_symbols():
+    m = Container()
+    v = Variable(m, "v")
+    symbols = set(m.data)
+
+    with (
+        m._temp_symbol(Parameter, description="lower bound") as p,
+        m._temp_symbol(Equation) as e,
+    ):
+        p.setRecords(1)
+        e[...] = v >= p
+        # A non-Variable objective makes the model generate its own symbols.
+        with m._temp_model(
+            problem=Problem.LP, equations=[e], sense=Sense.MIN, objective=2 * v
+        ) as model:
+            model.freeze(modifiables=[p])
+            p.setRecords(3)
+            model.solve()
+            model.unfreeze()
+            assert model.objective_value == 6
+            assert set(m.data) > symbols | {p.name, e.name}
+
+    assert set(m.data) == symbols
+    assert m.models == {}
+    assert not any(name.startswith("autotemp") for name in Model._autogen_symbols)
+    m.close()
