@@ -17,6 +17,7 @@ gamspy
    gamspy._symbols.variable
    gamspy._symbols.equation
    gamspy._model
+   gamspy._multi_objective
    gamspy.GUSSScenarioDict
    gamspy.Problem
    gamspy.Sense

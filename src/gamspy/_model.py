@@ -432,7 +432,7 @@ class Model:
     ) -> None:
         if container is not None and not isinstance(container, gp.Container):
             raise TypeError(
-                f"Container must of type `Container` but found {type(container)}"
+                f"Container must be of type `Container` but found {type(container)}"
             )
 
         self._is_mpsge = False
