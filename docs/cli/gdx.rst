@@ -122,6 +122,10 @@ Usage
      - 
      - None
      - New header for CSV output
+   * - --json
+     - 
+     - False
+     - Print the symbols and their records as JSON. Can only be combined with ``--symb``.
 
 ::
 
@@ -187,6 +191,10 @@ Usage
      - 
      - None
      - Regular expression pattern to skip identifiers
+   * - --json
+     - 
+     - False
+     - Print the differing symbols and records as JSON. Exits with 0 whether or not the files differ.
 
 Examples
 --------

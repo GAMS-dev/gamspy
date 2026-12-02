@@ -29,6 +29,10 @@ installed for the current shell with `--install-completion`.
      - -v
      - 
      - Shows the version of GAMSPy, GAMS and gamspy_base
+   * - -\-json
+     - 
+     - 
+     - With ``--version``, prints the versions as JSON.
    * - -\-install-completion 
      - 
      - 
@@ -68,6 +72,10 @@ Show version information::
     GAMSPy version: 1.13.0
     GAMS version: 50.2.0
     gamspy_base version: 50.2.0
+
+``gamspy --version``, ``gamspy list solvers``, ``gamspy show`` and ``gamspy gdx`` take ``--json``
+to print JSON to stdout instead of text. The JSON has a ``schema`` version field. Errors are printed
+as ``{"schema": 1, "error": {"code": ..., "message": ...}}`` with exit code 1, or 2 for wrong usage.
 
 Using the CLI from Python
 -------------------------

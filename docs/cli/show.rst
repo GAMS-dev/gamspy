@@ -27,6 +27,10 @@ Usage
      - -v
      - False
      - Show verbose information about the license.
+   * - -\-json
+     - 
+     - False
+     - Prints the license path, type, expiration date and licensed solvers as JSON.
 
 Example::
 
@@ -56,7 +60,7 @@ Usage
 
 ::
 
-  gamspy show base
+  gamspy show base [--json]
 
 Example::
 

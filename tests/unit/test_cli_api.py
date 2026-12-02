@@ -1,9 +1,11 @@
 from __future__ import annotations
 
+import json
 import os
 import sys
 
 import gamspy_base
+import pandas as pd
 import pytest
 
 import gamspy as gp
@@ -161,6 +163,152 @@ def test_main_reports_cli_error(monkeypatch, capsys):
 
     assert exc_info.value.code == 1
     assert "File not found: does_not_exist.gdx" in capsys.readouterr().err
+
+
+def run_json(monkeypatch, capsys, *args):
+    monkeypatch.setattr(sys, "argv", ["gamspy", *args])
+
+    with pytest.raises(SystemExit) as exc_info:
+        main()
+
+    out, _ = capsys.readouterr()
+    output = json.loads(out)
+    assert output["schema"] == 1
+    return exc_info.value.code, output
+
+
+def test_json_version(monkeypatch, capsys):
+    code, output = run_json(monkeypatch, capsys, "--version", "--json")
+    assert code == 0
+    assert output["gamspy"] == gp.__version__
+    assert output["gamspy_base"] == gamspy_base.__version__
+
+
+def test_json_list_solvers(monkeypatch, capsys):
+    code, output = run_json(monkeypatch, capsys, "list", "solvers", "--json", "-a")
+    assert code == 0
+
+    solvers = {solver["name"]: solver for solver in output["solvers"]}
+    assert set(solvers) == {s.name for s in cli.list_solvers(all=True) if not s.is_tool}
+    assert {tool["name"] for tool in output["tools"]} >= {"CONVERT"}
+
+    defaults = utils.getDefaultSolvers(
+        gamspy_base.directory, utils._get_license_path(gamspy_base.directory)
+    )
+    assert "LP" in solvers[defaults["LP"]]["default_for"]
+    assert "LP" in solvers[defaults["LP"]]["problem_types"]
+
+    code, output = run_json(monkeypatch, capsys, "list", "solvers", "-d", "--json")
+    assert code == 0
+    assert output == {"schema": 1, "defaults": defaults}
+
+
+def test_json_show(monkeypatch, capsys):
+    code, output = run_json(monkeypatch, capsys, "show", "base", "--json")
+    assert code == 0
+    assert output["path"] == gamspy_base.directory
+
+    code, output = run_json(monkeypatch, capsys, "show", "license", "--json")
+    assert code == 0
+    info = cli.show_license()
+    assert output["path"] == info.path
+    assert output["solvers"] == info.licensed_solvers
+    assert output["expires" if info.is_time_limited else "maintenance_expires"] == (
+        info.expiration_date.isoformat()
+    )
+
+
+def test_json_gdx_dump(monkeypatch, capsys, tmp_path):
+    m = gp.Container()
+    i = gp.Set(m, "i", records=["a", "b", "c", "d", "e", "f"])
+    gp.Parameter(
+        m,
+        "p",
+        domain=i,
+        records=[
+            ("a", gp.SpecialValues.EPS),
+            ("b", gp.SpecialValues.NA),
+            ("c", gp.SpecialValues.UNDEF),
+            ("d", gp.SpecialValues.POSINF),
+            ("e", gp.SpecialValues.NEGINF),
+            ("f", 1.5),
+        ],
+    )
+    gp.Variable(m, "x", records=2)
+    path = str(tmp_path / "data.gdx")
+    m.write(path, eps_to_zero=False)
+
+    code, output = run_json(monkeypatch, capsys, "gdx", "dump", path, "--json")
+    assert code == 0
+    assert [s["name"] for s in output["symbols"]] == ["i", "p", "x"]
+
+    code, output = run_json(
+        monkeypatch, capsys, "gdx", "dump", path, "-s", "p", "--json"
+    )
+    [p] = output["symbols"]
+    assert p["type"] == "parameter"
+    assert p["domain"] == ["i"]
+    assert [r["value"] for r in p["records"]] == [
+        "EPS",
+        "NA",
+        "UNDF",
+        "+INF",
+        "-INF",
+        1.5,
+    ]
+
+    code, output = run_json(
+        monkeypatch, capsys, "gdx", "dump", path, "-s", "x", "--json"
+    )
+    assert output["symbols"][0]["records"][0]["level"] == 2.0
+
+
+def test_json_gdx_diff(monkeypatch, capsys, tmp_path):
+    m = gp.Container()
+    i = gp.Set(m, "i", records=["i1", "i2"])
+    x = gp.Variable(
+        m, "x", domain=i, records=pd.DataFrame([["i1", 1]], columns=["i", "level"])
+    )
+    gp.Set(m, "k", records=["k1"])
+    first = str(tmp_path / "first.gdx")
+    m.write(first)
+
+    x.setRecords(pd.DataFrame([["i1", 2], ["i2", 3]], columns=["i", "level"]))
+    second = str(tmp_path / "second.gdx")
+    m.write(second, ["i", "x"])
+
+    code, output = run_json(monkeypatch, capsys, "gdx", "diff", first, first, "--json")
+    assert code == 0
+    assert output == {"schema": 1, "equal": True, "summary": [], "differences": []}
+
+    code, output = run_json(
+        monkeypatch, capsys, "gdx", "diff", first, second, "-f", "L", "--json"
+    )
+    assert code == 0
+    assert not output["equal"]
+    assert {"symbol": "k", "reason": "Symbol not found in file 2"} in output["summary"]
+    assert output["differences"] == [
+        {"symbol": "x", "keys": ["i1"], "field": "level", "a": 1.0, "b": 2.0},
+        {"symbol": "x", "keys": ["i2"], "field": "level", "a": None, "b": 3.0},
+    ]
+    assert sorted(os.listdir(tmp_path)) == ["first.gdx", "second.gdx"]
+
+
+@pytest.mark.parametrize(
+    "args,code,error",
+    [
+        (["gdx", "dump", "missing.gdx", "--json"], 1, "CLI_ERROR"),
+        (["gdx", "dump", "missing.gdx", "--json", "-f", "csv"], 2, "USAGE_ERROR"),
+        (["list", "solvers", "--json", "-i"], 2, "USAGE_ERROR"),
+        (["list", "solvers", "--json", "--bogus"], 2, "USAGE_ERROR"),
+        (["--json", "list", "solvers"], 2, "USAGE_ERROR"),
+    ],
+)
+def test_json_errors(monkeypatch, capsys, args, code, error):
+    exit_code, output = run_json(monkeypatch, capsys, *args)
+    assert exit_code == code
+    assert output["error"]["code"] == error
+    assert output["error"]["message"]
 
 
 @pytest.fixture

@@ -26,6 +26,10 @@ Usage
      - -d
      - False
      - Shows default solvers for each problem type.
+   * - -\-json
+     - 
+     - False
+     - Prints the solvers and tools as JSON, including the problem types each solver is the default for. With ``--defaults``, prints the default solver for each problem type.
 
 Examples
 --------

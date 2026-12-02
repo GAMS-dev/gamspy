@@ -31,18 +31,6 @@ except Exception:
     pass
 
 
-@pytest.fixture
-def teardown():
-    # Arrange
-    os.makedirs("tmp", exist_ok=True)
-
-    # Act and assert
-    yield
-
-    # Clean up
-    shutil.rmtree("tmp")
-
-
 class FreshVenv(NamedTuple):
     python: str
     env: dict[str, str]
@@ -108,8 +96,8 @@ def fresh_venv():
         yield FreshVenv(python, env, gamspy_base_dir)
 
 
-def test_install_license(teardown, fresh_venv, temp_license_path):
-    tmp_license_path = os.path.join("tmp", "gamspy_license.txt")
+def test_install_license(tmp_path, fresh_venv, temp_license_path):
+    tmp_license_path = str(tmp_path / "gamspy_license.txt")
 
     # Try to install a license with GAMS access code
     with pytest.raises(subprocess.CalledProcessError):
@@ -653,8 +641,8 @@ def test_show_base():
     assert gamspy_base.directory == process.stdout.strip()
 
 
-def test_probe(teardown):
-    node_info_path = os.path.join("tmp", "info.json")
+def test_probe(tmp_path):
+    node_info_path = str(tmp_path / "info.json")
     process = subprocess.run(
         [sys.executable, "-Bm", "gamspy", "probe", "-h"],
         capture_output=True,
@@ -939,7 +927,7 @@ def test_https_proxy(proxy_server):
     assert proxy_handler.handled_connect_requests[0] == "license.gams.com:443"
 
 
-def test_mps2gms_default_behavior(teardown):
+def test_mps2gms_default_behavior(tmp_path):
     lp_content = """\\ Problem name     : sos1a
 Maximize
  Obj: +0.9 s1 +1 s2 +1.1 s3 + [ x1 * x2 ] / 2
@@ -959,9 +947,9 @@ SOS
 End"""
 
     # Use a specific filename to test default output naming
-    lp_path = os.path.join("tmp", "default_test.lp")
-    expected_gdx = os.path.join("tmp", "default_test.gdx")
-    expected_py = os.path.join("tmp", "default_test.py")
+    lp_path = str(tmp_path / "default_test.lp")
+    expected_gdx = str(tmp_path / "default_test.gdx")
+    expected_py = str(tmp_path / "default_test.py")
 
     with open(lp_path, "w") as f:
         f.write(lp_content)
@@ -978,10 +966,10 @@ End"""
     assert os.path.exists(expected_gdx), "Default GDX file was not created."
     assert os.path.exists(expected_py), "Default GAMSPy (.py) file was not created"
     # Verify that .gms was NOT created by default
-    assert not os.path.exists(os.path.join("tmp", "default_test.gms"))
+    assert not (tmp_path / "default_test.gms").exists()
 
 
-def test_mps2gms(teardown):
+def test_mps2gms(tmp_path):
     lp_content = r"""\ Problem name     : sos1a
 Maximize
  Obj: +0.9 s1 +1 s2 +1.1 s3 + [ x1 * x2 ] / 2
@@ -1007,10 +995,10 @@ e2
 BLOCK 1
 sos1_1"""
 
-    lp_path = os.path.join("tmp", "sos1a.lp")
-    dec_path = os.path.join("tmp", "sos1a.dec")
-    out_gdx = os.path.join("tmp", "sos1a.gdx")
-    out_py = os.path.join("tmp", "sos1a.py")
+    lp_path = str(tmp_path / "sos1a.lp")
+    dec_path = str(tmp_path / "sos1a.dec")
+    out_gdx = str(tmp_path / "sos1a.gdx")
+    out_py = str(tmp_path / "sos1a.py")
 
     with open(lp_path, "w") as f:
         f.write(lp_content)
@@ -1039,8 +1027,8 @@ sos1_1"""
         encoding="utf-8",
     )
     assert process.returncode == 0, process.stderr
-    assert not os.path.exists(os.path.join("tmp", "sos1a.gdx"))
-    assert not os.path.exists(os.path.join("tmp", "sos1a.py"))
+    assert not (tmp_path / "sos1a.gdx").exists()
+    assert not (tmp_path / "sos1a.py").exists()
 
     process = subprocess.run(
         [
@@ -1073,7 +1061,7 @@ sos1_1"""
     assert process.returncode == 0, process.stderr
 
     # Test compress
-    out_gdx2 = os.path.join("tmp", "sos2a.gdx")
+    out_gdx2 = str(tmp_path / "sos2a.gdx")
     process = subprocess.run(
         [
             sys.executable,
