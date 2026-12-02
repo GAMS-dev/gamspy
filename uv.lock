@@ -1109,7 +1109,7 @@ requires-dist = [
     { name = "pyyaml", specifier = ">=6.0" },
     { name = "requests", specifier = ">=2.28.0" },
     { name = "torch", marker = "extra == 'torch'", specifier = ">=2.7.0", index = "https://download.pytorch.org/whl/cpu" },
-    { name = "typer", specifier = ">=0.16.0" },
+    { name = "typer", specifier = ">=0.28.0" },
 ]
 provides-extras = ["torch", "graph"]
 

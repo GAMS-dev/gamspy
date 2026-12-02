@@ -1,0 +1,1 @@
+Use pytest's temporary directories in the CLI tests so they can run in parallel.

@@ -5,6 +5,8 @@ from datetime import date, datetime, timedelta
 
 import typer
 
+from .util import echo_json, json_option
+
 app = typer.Typer(
     short_help="To show your license and gamspy_base directory.",
     help="[bold][yellow]Examples[/yellow][/bold]: gamspy show license | gamspy show base",
@@ -17,6 +19,14 @@ LICENSE_TYPE_MAP = {
     "07": "GAMSPy license",
     "08": "GAMSPy++ license",
     "09": "GAMS & GAMSPy++ license",
+}
+
+LICENSE_TYPE_NAMES = {
+    "00": "demo",
+    "05": "community",
+    "07": "gamspy",
+    "08": "gamspy++",
+    "09": "gams+gamspy++",
 }
 
 SOLVER_PAGE_MAP = {
@@ -227,11 +237,27 @@ def license(
         "-v",
         help="Shows more information about the license.",
     ),
+    json: bool = json_option(),
 ) -> None:
     import gamspy_base
     import rich
 
     import gamspy.utils as utils
+
+    if json:
+        info = show_license()
+        expiration = info.expiration_date.isoformat()
+        echo_json(
+            {
+                "path": info.path,
+                "type": LICENSE_TYPE_NAMES[info.content.splitlines()[2][0:2]],
+                "expires": expiration if info.is_time_limited else None,
+                "maintenance_expires": None if info.is_time_limited else expiration,
+                "size_limited": gamspy_base.is_size_limited_license(info.path),
+                "solvers": info.licensed_solvers,
+            }
+        )
+        return
 
     license_path = utils._get_license_path(gamspy_base.directory)
     rich.print(f"[bold]License found at[/bold]: {license_path}\n")
@@ -247,7 +273,11 @@ def license(
 
 
 @app.command(short_help="Shows the path of gamspy_base.")
-def base() -> None:
+def base(json: bool = json_option()) -> None:
+    if json:
+        echo_json({"path": show_base()})
+        return
+
     print(show_base())
 
 

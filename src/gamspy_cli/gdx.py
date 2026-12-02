@@ -9,15 +9,21 @@ import os
 import platform
 import re
 import subprocess
+import tempfile
 from dataclasses import dataclass
 from typing import TYPE_CHECKING, Annotated
 
 import typer
 
-from .util import cli_error
+from .util import cli_error, echo_json, json_option, reject_with_json
 
 if TYPE_CHECKING:
     from collections.abc import Iterable
+
+    import pandas as pd
+
+    from gamspy import Container
+    from gamspy._types import SymbolType
 
 app = typer.Typer(
     short_help="To dump and compare GDX files.",
@@ -32,6 +38,14 @@ VALID_DFORMATS = {"normal", "hexponential", "hexBytes"}
 VALID_YN = {"Y", "N"}
 VALID_FIELDS = {"L", "M", "Up", "Lo", "Prior", "Scale", "All"}
 VALID_SETDESC = {"Y", "N"}
+DIFF_FIELDS = {
+    "L": "level",
+    "M": "marginal",
+    "Lo": "lower",
+    "Up": "upper",
+    "Prior": "scale",
+    "Scale": "scale",
+}
 
 
 def _option_args(options: list[tuple[str, str | float | bool | None]]) -> list[str]:
@@ -43,6 +57,16 @@ def _option_args(options: list[tuple[str, str | float | bool | None]]) -> list[s
             args.append(f"{name}={value}")
 
     return args
+
+
+def _input_gdx(filename: str) -> str:
+    if not filename.endswith(".gdx"):
+        filename += ".gdx"
+
+    if not os.path.exists(filename):
+        raise cli_error(f"File not found: {filename}")
+
+    return filename
 
 
 def _get_gdx_symbol_names(filename: str) -> set[str]:
@@ -155,11 +179,7 @@ def gdx_dump(
     if platform.system() == "Windows":
         GDXDUMP_PATH = f"{GDXDUMP_PATH}.exe"
 
-    if not filename.endswith(".gdx"):
-        filename += ".gdx"
-
-    if not os.path.exists(filename):
-        raise cli_error(f"File not found: {filename}")
+    filename = _input_gdx(filename)
 
     # Validation
     for name, value, valid in (
@@ -215,6 +235,86 @@ def gdx_dump(
         raise cli_error(process.stdout + process.stderr, process.returncode)
 
     return process.stdout
+
+
+def _json_values(values: pd.Series) -> list[float | str]:
+    """Converts GAMS values to JSON. JSON has no inf or nan, so special values become strings."""
+    import numpy as np
+
+    from gamspy import SpecialValues
+
+    values = values.astype(float)
+    result: list[float | str] = values.tolist()
+    for label, mask in (
+        ("EPS", SpecialValues.isEps(values)),
+        ("NA", SpecialValues.isNA(values)),
+        ("UNDF", SpecialValues.isUndef(values)),
+        ("+INF", SpecialValues.isPosInf(values)),
+        ("-INF", SpecialValues.isNegInf(values)),
+    ):
+        for index in np.flatnonzero(mask):
+            result[index] = label
+
+    return result
+
+
+def _columns_json(
+    records: pd.DataFrame, dimension: int
+) -> dict[str, list[float | str]]:
+    return {
+        str(column): (
+            records[column].astype(str).tolist()
+            if position < dimension or column == "element_text"
+            else _json_values(records[column])
+        )
+        for position, column in enumerate(records.columns)
+    }
+
+
+def _gdx_symbols(container: Container) -> list[SymbolType]:
+    from gamspy import Alias, Equation, Parameter, Set, UniverseAlias, Variable
+
+    symbol_types = (Set, Parameter, Variable, Equation, Alias, UniverseAlias)
+    return [s for s in container.data.values() if isinstance(s, symbol_types)]
+
+
+def _symbol_json(symbol: SymbolType) -> dict[str, object]:
+    from gamspy import Alias, UniverseAlias
+
+    entry: dict[str, object] = {
+        "name": symbol.name,
+        "type": "alias"
+        if isinstance(symbol, (Alias, UniverseAlias))
+        else type(symbol).__name__.lower(),
+        "domain": symbol.domain_names,
+        "description": symbol.description,
+    }
+    if isinstance(symbol, Alias):
+        entry["alias_with"] = symbol.alias_with.name
+    elif isinstance(symbol, UniverseAlias):
+        entry["alias_with"] = "*"
+
+    records = []
+    if symbol.records is not None:
+        columns = _columns_json(symbol.records, symbol.dimension)
+        records = [dict(zip(columns, row)) for row in zip(*columns.values())]
+    entry["records"] = records
+
+    return entry
+
+
+def _gdx_dump_json(filename: str, symb: str | None) -> dict[str, object]:
+    import gamspy as gp
+
+    container = gp.Container(load_from=_input_gdx(filename))
+    symbols = _gdx_symbols(container)
+    if symb:
+        # An alias can only be read with its set, so the whole file is read.
+        symbols = [s for s in symbols if s.name.lower() == symb.lower()]
+        if not symbols:
+            raise cli_error(f"Symbol not found: {symb}")
+
+    return {"symbols": [_symbol_json(symbol) for symbol in symbols]}
 
 
 @app.command(
@@ -308,7 +408,41 @@ def dump(
     header: str | None = typer.Option(
         None, "--header", help="New header for CSV output"
     ),
+    json: bool = json_option(),
 ) -> None:
+    if json:
+        reject_with_json(
+            {
+                "--version": version,
+                "--output": output,
+                "--ueltable": ueltable,
+                "--delim": delim,
+                "--decimalsep": decimalsep,
+                "--noheader": noheader,
+                "--nodata": nodata,
+                "--csvallfields": csvallfields,
+                "--csvsettext": csvsettext,
+                "--symbols": symbols,
+                "--domaininfo": domaininfo,
+                "--symbolsasset": symbolsasset,
+                "--symbolsassetdi": symbolsassetdi,
+                "--settext": settext,
+                "--format": format,
+                "--dformat": dformat,
+                "--cdim": cdim,
+                "--filterdef": filterdef,
+                "--epsout": epsout,
+                "--naout": naout,
+                "--pinfout": pinfout,
+                "--minfout": minfout,
+                "--undfout": undfout,
+                "--zeroout": zeroout,
+                "--header": header,
+            }
+        )
+        echo_json(_gdx_dump_json(filename, symb))
+        return
+
     content = gdx_dump(
         filename,
         version=version,
@@ -418,17 +552,8 @@ def gdx_diff(
     if platform.system() == "Windows":
         GDXDIFF_PATH = f"{GDXDIFF_PATH}.exe"
 
-    if not file1.endswith(".gdx"):
-        file1 += ".gdx"
-
-    if not os.path.exists(file1):
-        raise cli_error(f"File not found: {file1}")
-
-    if not file2.endswith(".gdx"):
-        file2 += ".gdx"
-
-    if not os.path.exists(file2):
-        raise cli_error(f"File not found: {file2}")
+    file1 = _input_gdx(file1)
+    file2 = _input_gdx(file2)
 
     if diffile and not diffile.endswith(".gdx"):
         diffile += ".gdx"
@@ -502,6 +627,88 @@ def gdx_diff(
     return GdxDiffResult(has_differences=process.returncode == 1, output=process.stdout)
 
 
+def _diff_summary(output: str) -> list[dict[str, str]]:
+    lines = [line.strip() for line in output.splitlines()]
+    if "Summary of differences:" not in lines:
+        return []
+
+    summary = []
+    for line in lines[lines.index("Summary of differences:") + 1 :]:
+        if not line or line.startswith(("Output:", "GDXDiff finished")):
+            break
+        symbol, _, reason = line.partition(" ")
+        summary.append({"symbol": symbol, "reason": reason.strip()})
+
+    return summary
+
+
+def _symbol_differences(
+    symbol: SymbolType, field: str | None
+) -> list[dict[str, object]]:
+    from gamspy import Equation, Variable
+
+    records = symbol.records
+    if records is None:
+        return []
+
+    # gdxdiff adds a last dimension that tells whether a record differs
+    # (dif1/dif2) or exists in one file only (ins1/ins2).
+    dimension = symbol.dimension - 1
+    fields = [str(column) for column in records.columns[dimension + 1 :]]
+    if isinstance(symbol, (Variable, Equation)) and field and field != "All":
+        fields = [DIFF_FIELDS[field]]
+
+    columns = _columns_json(records, symbol.dimension)
+    keys = list(zip(*(columns[str(c)] for c in records.columns[:dimension])))
+    if not keys:
+        keys = [()] * len(records)
+
+    sides: dict[tuple, dict[str, dict[str, object]]] = {}
+    statuses = columns[str(records.columns[dimension])]
+    for row, (key, status) in enumerate(zip(keys, statuses)):
+        side = "a" if status in ("dif1", "ins1") else "b"
+        sides.setdefault(key, {})[side] = {f: columns[f][row] for f in fields}
+
+    differences = []
+    for key, values in sides.items():
+        a, b = values.get("a"), values.get("b")
+        for f in fields:
+            a_value = None if a is None else a[f]
+            b_value = None if b is None else b[f]
+            if a is not None and b is not None and a_value == b_value:
+                continue
+            differences.append(
+                {
+                    "symbol": symbol.name,
+                    "keys": list(key),
+                    "field": f,
+                    "a": a_value,
+                    "b": b_value,
+                }
+            )
+
+    return differences
+
+
+def _gdx_diff_json(
+    result: GdxDiffResult, diffile: str, field: str | None
+) -> dict[str, object]:
+    import gamspy as gp
+
+    differences = []
+    if result.has_differences:
+        container = gp.Container(load_from=diffile)
+        for symbol in _gdx_symbols(container):
+            if symbol.name != "FilesCompared":
+                differences += _symbol_differences(symbol, field)
+
+    return {
+        "equal": not result.has_differences,
+        "summary": _diff_summary(result.output),
+        "differences": differences,
+    }
+
+
 @app.command(
     help="[bold][yellow]Examples[/yellow][/bold]: gamspy gdx diff gdxfile.gdx gdxfile2.gdx",
     short_help="To show the differences between two GDX files.",
@@ -566,25 +773,39 @@ def diff(
             "--skip-regex", help="Regular expression pattern to skip identifiers"
         ),
     ] = None,
+    json: bool = json_option(),
 ) -> None:
-    result = gdx_diff(
-        file1,
-        file2,
-        diffile,
-        eps=eps,
-        releps=releps,
-        field=field,
-        fldonly=fldonly,
-        diffonly=diffonly,
-        cmpdefaults=cmpdefaults,
-        cmpdomains=cmpdomains,
-        matrixfile=matrixfile,
-        ignoreorder=ignoreorder,
-        setdesc=setdesc,
-        id=id,
-        skipid=skipid,
-        skip_regex=skip_regex,
-    )
+    with tempfile.TemporaryDirectory() as directory:
+        if json:
+            reject_with_json({"--fldonly": fldonly, "--diffonly": diffonly})
+            # The differences are read back from the diff file.
+            if diffile is None:
+                diffile = os.path.join(directory, "diffile.gdx")
+            elif not diffile.endswith(".gdx"):
+                diffile += ".gdx"
+
+        result = gdx_diff(
+            file1,
+            file2,
+            diffile,
+            eps=eps,
+            releps=releps,
+            field=field,
+            fldonly=fldonly,
+            diffonly=diffonly,
+            cmpdefaults=cmpdefaults,
+            cmpdomains=cmpdomains,
+            matrixfile=matrixfile,
+            ignoreorder=ignoreorder,
+            setdesc=setdesc,
+            id=id,
+            skipid=skipid,
+            skip_regex=skip_regex,
+        )
+        if json and diffile:
+            echo_json(_gdx_diff_json(result, diffile, field))
+            return
+
     typer.echo(result.output, nl=False)
     if result.has_differences:
         raise typer.Exit(code=1)
