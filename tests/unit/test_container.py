@@ -1397,6 +1397,32 @@ def test_serialize_matches_equation_to_variable_sequence(tmp_path) -> None:
 
 
 @pytest.mark.unit
+def test_serialize_unsolved_feasibility_model(tmp_path) -> None:
+    m = Container()
+    x = Variable(m, "x", type="positive")
+    minimum_x = Equation(m, "minimum_x", definition=x >= 1)
+    Model(
+        m,
+        "feasibility_lp",
+        equations=[minimum_x],
+        problem=Problem.LP,
+        sense=Sense.FEASIBILITY,
+    )
+
+    serialization_path = os.path.join(tmp_path, "feasibility.zip")
+    serialize(m, serialization_path)
+    m2 = deserialize(serialization_path)
+
+    model = m2.models["feasibility_lp"]
+    assert model.sense == Sense.FEASIBILITY
+    assert [equation.name for equation in model.equations] == [
+        "minimum_x",
+        "feasibility_lp_objective",
+    ]
+    assert model.equations[-1] is m2["feasibility_lp_objective"]
+
+
+@pytest.mark.unit
 def test_deserialize_variable_with_universe_domain(transport, tmp_path):
     m = transport.container
     t = Set(m, "t", records=["a", "b"])

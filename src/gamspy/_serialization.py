@@ -122,9 +122,22 @@ def deserialize(path: str) -> Container:
     # Deserialize models
     models = info["models"]
     for name, model in models.items():
-        equations = container.getEquations()
+        objective_variable = cast("str | None", model.get("_objective_variable", None))
+        equation_names = model["equations"]
+        if model["sense"] == "FEASIBILITY" and objective_variable is not None:
+            # The model generates its objective variable and equation again on
+            # construction, so the serialized ones must not be passed in.
+            objective_variable = None
+            equation_names = [
+                equation_name
+                for equation_name in equation_names
+                if equation_name != f"{name}_objective"
+            ]
+
         equations = [
-            equation for equation in equations if equation.name in model["equations"]
+            equation
+            for equation in container.getEquations()
+            if equation.name in equation_names
         ]
 
         deserialized_matches: dict[str, str | Sequence[str]] = model.get(
@@ -140,7 +153,6 @@ def deserialize(path: str) -> Container:
                         container[var_name] for var_name in value
                     ]
 
-        objective_variable = cast("str | None", model.get("_objective_variable", None))
         if objective_variable is not None:
             objective_variable = cast("Variable", container[objective_variable])
 
