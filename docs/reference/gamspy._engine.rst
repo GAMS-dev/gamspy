@@ -1,6 +1,9 @@
 EngineClient
 ============
 
+.. meta::
+   :description: Reference page for GAMSPy EngineClient (gamspy.EngineClient), the client for solving models on a GAMS Engine server, with its job and authentication APIs.
+
 .. autoclass:: gamspy.EngineClient
    :members: 
    :undoc-members:

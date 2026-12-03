@@ -1,5 +1,8 @@
 .. _number:
 
+.. meta::
+   :description: gamspy.Number: assign records to a symbol conditionally, and write equations with a constant on the left-hand side, such as 0 <= expression, without ambiguity.
+
 ******
 Number
 ******

@@ -1,5 +1,8 @@
 .. _external_equations:
 
+.. meta::
+   :description: External equations in GAMSPy: embed a nonlinear relationship given by your own function and derivative evaluations in a model, with the model and programming interfaces.
+
 ******************
 External Equations
 ******************

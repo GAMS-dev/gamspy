@@ -1,5 +1,8 @@
 .. _conditional_expressions_assignments_equations:
 
+.. meta::
+   :description: Conditions in GAMSPy with the where operator: logical conditions, conditional assignments, conditional indexed operations and equations, and filtering sets and domains of definition.
+
 **************************
 Conditions and Assignments
 **************************

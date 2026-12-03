@@ -363,6 +363,7 @@ class Parameter(operable.Operable, NumericSymbol):
         ----------
         orient : str | None, optional
             The format of the dictionary. Options are:
+
             - "natural" (default): Maps domain elements to values (e.g., `{'A': 10.0}`).
               For multi-dimensional parameters, keys are tuples (e.g., `{(A, X): 10.0}`).
             - "columns": Returns a dictionary of columns (e.g., `{'i': {0: 'A'}, 'value': {0: 10.0}}`).

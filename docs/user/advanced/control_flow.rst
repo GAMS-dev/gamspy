@@ -1,5 +1,8 @@
 .. _control:
 
+.. meta::
+   :description: GAMSPy control flow structures: the Loop, For, While, If, ElseIf and Else context managers, with break and continue, that run loops and conditions natively in GAMS instead of in Python.
+
 Control Flow Structures
 =======================
 
@@ -109,7 +112,7 @@ iterative algorithmic calculations that require a numerical counter.
         cnt[...] += i
 
 You can also specify a custom step size. The step must be positive. To step downwards, 
-one can specify the direction as follows: ::
+one can specify the direction as follows:
 
 .. code-block:: python
 

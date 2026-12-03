@@ -174,7 +174,7 @@ class Conv2d(_ConvNd[tuple[int, int], tuple[int, int, int, int]]):
             - For backward compatibility, this result object can be unpacked as a tuple: `output, equations = conv2d(input)`.
             - `weight` and `bias` are available as variables if `make_variable` was called.
             - `weight` and `bias` are available as parameters if `load_weights` was called.
-            - `input_bounds` and `output_bounds`are available as parameters if `propogate_bounds=True`.
+            - `input_bounds` and `output_bounds` are available as parameters if `propagate_bounds=True`.
             - The subset used to map input indices to output indices based on stride and padding.
 
         Parameters

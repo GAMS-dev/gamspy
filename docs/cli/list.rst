@@ -1,3 +1,6 @@
+.. meta::
+   :description: Reference for the gamspy list command, which lists the available or the installed solvers.
+
 gamspy list
 ===========
 

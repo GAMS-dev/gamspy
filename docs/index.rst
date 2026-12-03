@@ -42,74 +42,78 @@ models with minimal effort.
         :img-top: ./_static/quick_start.svg
         :text-align: center
 
-        Quick Start Guide
-        ^^^
+        .. card-header::
+
+            Quick Start Guide
 
         Check out the Quick Start Guide to learn the main concepts of GAMSPy.
 
-        +++
+        .. card-footer::
 
-        .. button-ref:: user/notebooks/trnsport
-            :expand:
-            :color: secondary
-            :click-parent:
+            .. button-ref:: user/notebooks/trnsport
+                :expand:
+                :color: primary
+                :click-parent:
 
-            Quick Start Guide
+                Quick Start Guide
 
     .. grid-item-card::
         :img-top: ./_static/user_guide.svg
         :text-align: center
 
-        User Guide
-        ^^^
+        .. card-header::
+
+            User Guide
 
         The User Guide provides in-depth information on the concepts of GAMSPy with 
         useful background information and explanations.
 
-        +++
+        .. card-footer::
 
-        .. button-ref:: user/index
-            :expand:
-            :color: secondary
-            :click-parent:
+            .. button-ref:: user/index
+                :expand:
+                :color: primary
+                :click-parent:
 
-            User Guide
+                User Guide
 
     .. grid-item-card::
         :img-top: ./_static/api_reference.svg
         :text-align: center
 
-        API Reference
-        ^^^
+        .. card-header::
+
+            API Reference
 
         The API Reference guide contains a detailed description of the functions,
         modules, and objects included in GAMSPy. It describes how the
         functions work and which arguments they accept.
 
-        +++
+        .. card-footer::
 
-        .. button-ref:: reference/index
-            :expand:
-            :color: secondary
-            :click-parent:
+            .. button-ref:: reference/index
+                :expand:
+                :color: primary
+                :click-parent:
 
-            API Reference
+                API Reference
 
     .. grid-item-card::
         :img-top: ./_static/examples.svg
         :text-align: center
 
-        GAMSPy Examples
-        ^^^
+        .. card-header::
+
+            GAMSPy Examples
 
         There are over hundred examples in our GAMSPy Examples repository which demonstrate 
         how to develop models with GAMSPy.
 
-        +++
+        .. card-footer::
 
-        .. button-link:: https://github.com/GAMS-dev/gamspy-examples
-            :expand:
-            :color: secondary
-            :click-parent:
+            .. button-link:: https://github.com/GAMS-dev/gamspy-examples
+                :expand:
+                :color: primary
+                :click-parent:
 
-            GAMSPy Examples
+                GAMSPy Examples

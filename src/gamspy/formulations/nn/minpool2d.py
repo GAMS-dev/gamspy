@@ -88,7 +88,7 @@ class MinPool2d(_MPool2d):
             - `output_lb` and `output_ub` are available as parameters if `propagate_bounds=True`.
             - `in_out_matching_1` is the subset used to map input indices to output indices based on stride and padding.
             - `in_out_matching_2` is the subset used specifically for bound propagation.
-            It gets created only if `propogate_bounds=True`.
+              It gets created only if `propagate_bounds=True`.
 
         Parameters
         ----------

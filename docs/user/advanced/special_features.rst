@@ -1,5 +1,8 @@
 .. _special_features:
 
+.. meta::
+   :description: Special features for mathematical programs in GAMSPy: scaling variables, equations, derivatives and data, and conic programming with solvers such as MOSEK.
+
 *******************************************
 Special Features for Mathematical Programs
 *******************************************
