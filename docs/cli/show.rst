@@ -1,3 +1,6 @@
+.. meta::
+   :description: Reference for the gamspy show command, which shows the license and the base directory of the GAMSPy installation.
+
 gamspy show
 ===========
 

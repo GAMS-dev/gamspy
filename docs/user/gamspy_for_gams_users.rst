@@ -1,5 +1,8 @@
 .. _gamspyforgamsusers:
 
+.. meta::
+   :description: Translate GAMS models to GAMSPy and back: GAMS and GAMSPy side by side for symbols, operations, conditions, exponentiation, sparse assignments and macros, and converting a GAMSPy model to GAMS.
+
 *********************
 GAMSPy for GAMS Users
 *********************
@@ -15,195 +18,225 @@ in their respective documentation pages and you can see an example for the creat
 symbol below: 
 
 
-.. tab-set-code:: 
+.. tab-set::
+    :sync-group: language
 
-    .. code-block:: python
-        :name: Python
+    .. tab-item:: GAMSPy
+        :sync: gamspy
 
-        import gamspy as gp
+        .. code-block:: python
 
-        m = gp.Container()
+            import gamspy as gp
 
-        i = gp.Set(m, 'i', records=['i1','i2'])
-        a = gp.Alias(m, 'a', alias_with=i)
-        p = gp.Parameter(m, 'p', domain=i, records=[['i1','1'], ['i2','2']])
-        v = gp.Variable(m, 'v', domain=i)
-        z = gp.Variable(m, 'z')
-        e = gp.Equation(m, 'e', domain=i)
-        e[i] = v[i] + p[i] <= z
-        my_model = gp.Model(m, equations=[e], problem="lp", sense="min", objective=z)
-        my_model.solve()
+            m = gp.Container()
 
-    .. code-block:: text
-        :name: GAMS
+            i = gp.Set(m, 'i', records=['i1','i2'])
+            a = gp.Alias(m, 'a', alias_with=i)
+            p = gp.Parameter(m, 'p', domain=i, records=[['i1','1'], ['i2','2']])
+            v = gp.Variable(m, 'v', domain=i)
+            z = gp.Variable(m, 'z')
+            e = gp.Equation(m, 'e', domain=i)
+            e[i] = v[i] + p[i] <= z
+            my_model = gp.Model(m, equations=[e], problem="lp", sense="min", objective=z)
+            my_model.solve()
 
-        Set i / i1, i2 /;
-        Alias (i, a);
-        Parameter p(i) / i1 1, i2 2 /;
-        Variable v(i), z;
-        Equation e(i);
-        e(i) .. v(i) + p(i) =l= z
-        Model my_model / e /;
-        solve my_model using LP min z;
+    .. tab-item:: GAMS
+        :sync: gams
+
+        .. code-block:: text
+
+            Set i / i1, i2 /;
+            Alias (i, a);
+            Parameter p(i) / i1 1, i2 2 /;
+            Variable v(i), z;
+            Equation e(i);
+            e(i) .. v(i) + p(i) =l= z
+            Model my_model / e /;
+            solve my_model using LP min z;
 
 Translating Operations: Sum/Product/Smin/Smax
 ---------------------------------------------
 
 Frequently used GAMS operations which accept an index list and an expression can be translated as follows:
 
-.. tab-set-code::
-    
-    .. code-block:: python
-        :name: Python
+.. tab-set::
+    :sync-group: language
 
-        import gamspy as gp
-        
-        m = gp.Container()
-        i = gp.Set(m, 'i', records=['i1','i2'])
-        a = gp.Parameter(m, 'a', domain=i, records=[['i1','1'], ['i2','2']])
-        z = gp.Variable(m, 'z')
+    .. tab-item:: GAMSPy
+        :sync: gamspy
 
-        eq = gp.Equation(m, name="eq")
-        eq[...] = gp.Sum(i, a[i]) <= z
+        .. code-block:: python
 
-    .. code-block:: text
-        :name: GAMS
+            import gamspy as gp
 
-        Set i / i1, i2 /;
-        Parameter a(i) / i1 1, i2 2 /;
-        Variable z;
-        Equation eq;
-        eq .. sum(i, a(i)) =l= z;
+            m = gp.Container()
+            i = gp.Set(m, 'i', records=['i1','i2'])
+            a = gp.Parameter(m, 'a', domain=i, records=[['i1','1'], ['i2','2']])
+            z = gp.Variable(m, 'z')
+
+            eq = gp.Equation(m, name="eq")
+            eq[...] = gp.Sum(i, a[i]) <= z
+
+    .. tab-item:: GAMS
+        :sync: gams
+
+        .. code-block:: text
+
+            Set i / i1, i2 /;
+            Parameter a(i) / i1 1, i2 2 /;
+            Variable z;
+            Equation eq;
+            eq .. sum(i, a(i)) =l= z;
 
 Card/Ord
 --------
 
 Card and Ord operations can be translated as follows:
 
-.. tab-set-code::
+.. tab-set::
+    :sync-group: language
 
-    .. code-block:: python
-        :name: Python
+    .. tab-item:: GAMSPy
+        :sync: gamspy
 
-        import gamspy as gp
-        import math
+        .. code-block:: python
 
-        m = gp.Container()
-        i = gp.Set(m, name='i', records=[f'i{i}' for i in range(181)])
-        step = gp.Parameter(m, name="step", records=math.pi / 180)
-        omega = gp.Parameter(m, name="omega", domain=i)
-        omega[i] = (gp.Ord(i) - 1) * step
+            import gamspy as gp
+            import math
 
-    .. code-block:: text
-        :name: GAMS
-        
-        Set i / i0*i180 /;
-        Parameter step;
-        step = pi / 180;
-        Parameter omega(i);
-        omega(i) = (ord(i) - 1) * step;
+            m = gp.Container()
+            i = gp.Set(m, name='i', records=[f'i{i}' for i in range(181)])
+            step = gp.Parameter(m, name="step", records=math.pi / 180)
+            omega = gp.Parameter(m, name="omega", domain=i)
+            omega[i] = (gp.Ord(i) - 1) * step
+
+    .. tab-item:: GAMS
+        :sync: gams
+
+        .. code-block:: text
+
+            Set i / i0*i180 /;
+            Parameter step;
+            step = pi / 180;
+            Parameter omega(i);
+            omega(i) = (ord(i) - 1) * step;
 
 Domain
 ------
 
 This class is exclusively for conditioning on a domain with more than one set.
 
-.. tab-set-code::
+.. tab-set::
+    :sync-group: language
 
-    .. code-block:: python
-        :name: Python
-        
-        import gamspy as gp
+    .. tab-item:: GAMSPy
+        :sync: gamspy
 
-        m = gp.Container()
-        bus = gp.Set(m, name="bus", records=[f"i{b}" for b in range(1, 7)])
-        node = gp.Alias(m, name="node", alias_with=bus)
-        conex = gp.Set(m, name="conex", domain=[bus, bus])
+        .. code-block:: python
 
-        branch = gp.Parameter(m,"branch", [bus, node, gp.UNIVERSE] ,records=...)
+            import gamspy as gp
 
-        p = gp.Parameter(m, name="p")
-        
-        conex[bus, node].where[branch[bus, node, "x"]] = True
-        conex[bus, node].where[conex[node, bus]] = True
+            m = gp.Container()
+            bus = gp.Set(m, name="bus", records=[f"i{b}" for b in range(1, 7)])
+            node = gp.Alias(m, name="node", alias_with=bus)
+            conex = gp.Set(m, name="conex", domain=[bus, bus])
 
-        p[...] = gp.Smax(
-            gp.Domain(bus, node).where[conex[bus, node]],
-            branch[bus, node, "bij"] * 3.14 * 2,
-        )
+            branch = gp.Parameter(m,"branch", [bus, node, gp.UNIVERSE] ,records=...)
 
-    .. code-block:: text
-        :name: GAMS
-        
-        Set bus / i1*i6 /;
-        Alias (bus, node);
-        Set conex(bus, bus);
-        
-        Parameter branch(bus, node, "*") / ...... /;
-        Parameter p;
+            p = gp.Parameter(m, name="p")
 
-        conex(bus, node)$(branch(bus, node, "x")) = yes;
-        conex(bus, node)$(conex(node, bus)) = yes;
+            conex[bus, node].where[branch[bus, node, "x"]] = True
+            conex[bus, node].where[conex[node, bus]] = True
 
-        p = smax((bus, node) $ (conex(bus, node)), branch(bus, node, "bij") * 3.14 * 2)
+            p[...] = gp.Smax(
+                gp.Domain(bus, node).where[conex[bus, node]],
+                branch[bus, node, "bij"] * 3.14 * 2,
+            )
+
+    .. tab-item:: GAMS
+        :sync: gams
+
+        .. code-block:: text
+
+            Set bus / i1*i6 /;
+            Alias (bus, node);
+            Set conex(bus, bus);
+
+            Parameter branch(bus, node, "*") / ...... /;
+            Parameter p;
+
+            conex(bus, node)$(branch(bus, node, "x")) = yes;
+            conex(bus, node)$(conex(node, bus)) = yes;
+
+            p = smax((bus, node) $ (conex(bus, node)), branch(bus, node, "bij") * 3.14 * 2)
 
 Number
 ------
 
 This is for conditions on numbers or yes/no statements.
 
-.. tab-set-code::
+.. tab-set::
+    :sync-group: language
 
-    .. code-block:: python
-        :name: Python
-        
-        import gamspy as gp
+    .. tab-item:: GAMSPy
+        :sync: gamspy
 
-        m = gp.Container()
-        i = gp.Set(m, "i", records=range(1,5))
-        ie = gp.Set(m, "ie", domain=i)
-        x = gp.Variable(m, "x", domain=i)
-        ie[i] = gp.Number(1).where[x.lo[i] == x.up[i]]
+        .. code-block:: python
 
-    .. code-block:: text
-        :name: GAMS
-    
-        Set i / 1*4 /;
-        Set ie(i);
-        Variable x(i);
-        ie(i) = yes$(x.lo(i) = x.up(i));
+            import gamspy as gp
+
+            m = gp.Container()
+            i = gp.Set(m, "i", records=range(1,5))
+            ie = gp.Set(m, "ie", domain=i)
+            x = gp.Variable(m, "x", domain=i)
+            ie[i] = gp.Number(1).where[x.lo[i] == x.up[i]]
+
+    .. tab-item:: GAMS
+        :sync: gams
+
+        .. code-block:: text
+
+            Set i / 1*4 /;
+            Set ie(i);
+            Variable x(i);
+            ie(i) = yes$(x.lo(i) = x.up(i));
 
 math package
 ------------
 
 This package is for the mathematical operations of GAMS.
 
-.. tab-set-code::
+.. tab-set::
+    :sync-group: language
 
-    .. code-block:: python
-        :name: Python
+    .. tab-item:: GAMSPy
+        :sync: gamspy
 
-        import gamspy as gp
-        import gamspy.math as gams_math
-        import random
+        .. code-block:: python
 
-        m = gp.Container()
-        i = gp.Set(m, "i", records=['i1', 'i2'])
-        k = gp.Set(m, "k", records=['k1', 'k2'])
-        sigma = gp.Variable(m, name="sigma", domain=[i, k], type="Positive")
-        sigma.l[i, k] = gams_math.uniform(0.1, 1) # Generates a different value from uniform distribution for each element of the domain.
-        print(sigma.records)
-        sigma.l[i, k] = random.uniform(0.1, 1) # This is not equivalent to the statement above. This generates only one value for the whole domain.
-        print(sigma.records)
+            import gamspy as gp
+            import gamspy.math as gams_math
+            import random
 
-    .. code-block:: text
-        :name: GAMS
+            m = gp.Container()
+            i = gp.Set(m, "i", records=['i1', 'i2'])
+            k = gp.Set(m, "k", records=['k1', 'k2'])
+            sigma = gp.Variable(m, name="sigma", domain=[i, k], type="Positive")
+            sigma.l[i, k] = gams_math.uniform(0.1, 1) # Generates a different value from uniform distribution for each element of the domain.
+            print(sigma.records)
+            sigma.l[i, k] = random.uniform(0.1, 1) # This is not equivalent to the statement above. This generates only one value for the whole domain.
+            print(sigma.records)
 
-        Set i / i1, i2 /;
-        Set k / k1, k2 /;
-        Positive Variable sigma(i,k);
-        sigma.l(i,k) = uniform(0.1, 1);
-        display sigma.l;
+    .. tab-item:: GAMS
+        :sync: gams
+
+        .. code-block:: text
+
+            Set i / i1, i2 /;
+            Set k / k1, k2 /;
+            Positive Variable sigma(i,k);
+            sigma.l(i,k) = uniform(0.1, 1);
+            display sigma.l;
 
 
 Logical Operations
@@ -218,17 +251,22 @@ Mapping:
 - **xor** -> ^
 - **not** -> ~
 
-.. tab-set-code::
+.. tab-set::
+    :sync-group: language
 
-    .. code-block:: python
-        :name: Python
+    .. tab-item:: GAMSPy
+        :sync: gamspy
 
-        error01[s1, s2] = rt[s1, s2] & (~lfr[s1, s2]) | ((~rt[s1, s2]) & lfr[s1, s2])
+        .. code-block:: python
 
-    .. code-block:: text
-        :name: GAMS
-    
-        error01(s1,s2) = rt(s1,s2) and not lfr(s1,s2) or not rt(s1,s2) and lfr(s1,s2);
+            error01[s1, s2] = rt[s1, s2] & (~lfr[s1, s2]) | ((~rt[s1, s2]) & lfr[s1, s2])
+
+    .. tab-item:: GAMS
+        :sync: gams
+
+        .. code-block:: text
+
+            error01(s1,s2) = rt(s1,s2) and not lfr(s1,s2) or not rt(s1,s2) and lfr(s1,s2);
 
 
 Exponentiation
@@ -247,25 +285,30 @@ Mapping:
 - ``x ** 0.5`` -> ``sqrt(x)``
 - any other exponent, e.g. ``x ** 2.5`, but in particular any GAMSPy symbol, e.g. ``x ** p[i]`` results in ``rPower``
 
-.. tab-set-code::
+.. tab-set::
+    :sync-group: language
 
-    .. code-block:: python
-        :name: Python
+    .. tab-item:: GAMSPy
+        :sync: gamspy
 
-        import gamspy as gp
+        .. code-block:: python
 
-        m = gp.Container()
-        x = gp.Parameter(m, "x", records=-2)
-        y = gp.Parameter(m, "y")
-        y[...] = x**2
-        print(y.toValue())  # 4.0
+            import gamspy as gp
 
-    .. code-block:: text
-        :name: GAMS
+            m = gp.Container()
+            x = gp.Parameter(m, "x", records=-2)
+            y = gp.Parameter(m, "y")
+            y[...] = x**2
+            print(y.toValue())  # 4.0
 
-        scalar x /-2/, y;
-        y = power(x,2);
-        display y;
+    .. tab-item:: GAMS
+        :sync: gams
+
+        .. code-block:: text
+
+            scalar x /-2/, y;
+            y = power(x,2);
+            display y;
 
 Squaring a negative term with ``x ** 2`` is a `well-known pitfall
 <https://www.gams.com/latest/docs/UG_ExecErrPerformance.html>`_ in GAMS: the assignment
@@ -311,17 +354,22 @@ Sparse Assignments
 The GAMS sparse assignment operator **$=** is expressed with :meth:`sparse <gamspy.sparse>`
 on the right-hand side of the assignment.
 
-.. tab-set-code::
+.. tab-set::
+    :sync-group: language
 
-    .. code-block:: python
-        :name: Python
+    .. tab-item:: GAMSPy
+        :sync: gamspy
 
-        rho[i] = gp.sparse(sig[i])
+        .. code-block:: python
 
-    .. code-block:: text
-        :name: GAMS
+            rho[i] = gp.sparse(sig[i])
 
-        rho(i) $= sig(i);
+    .. tab-item:: GAMS
+        :sync: gams
+
+        .. code-block:: text
+
+            rho(i) $= sig(i);
 
 
 Translating GAMS Macros
@@ -330,32 +378,37 @@ Translating GAMS Macros
 `Macros in GAMS <https://www.gams.com/latest/docs/UG_DollarControlOptions.html#UG_DollarControl_MacrosInGAMS>`_ can be translated to GAMSPy as functions.
 The following example shows how GAMS Macro `reciprocal` can be defined as a function in Python to be used in GAMSPy:
 
-.. tab-set-code::
+.. tab-set::
+    :sync-group: language
 
-    .. code-block:: python
-        :name: Python
+    .. tab-item:: GAMSPy
+        :sync: gamspy
 
-        import gamspy as gp
+        .. code-block:: python
 
-        def reciprocal(y):
-            return 1 / y
+            import gamspy as gp
 
-        m = gp.Container()
-        z = gp.Parameter(m, "z")
-        x1 = gp.Parameter(m, "x1", records=2)
-        x2 = gp.Parameter(m, "x2", records=3)
-        z[:] = reciprocal(x1) + reciprocal(x2)
-        print(z.records)
+            def reciprocal(y):
+                return 1 / y
 
-    .. code-block:: text
-        :name: GAMS
+            m = gp.Container()
+            z = gp.Parameter(m, "z")
+            x1 = gp.Parameter(m, "x1", records=2)
+            x2 = gp.Parameter(m, "x2", records=3)
+            z[:] = reciprocal(x1) + reciprocal(x2)
+            print(z.records)
 
-        $macro reciprocal(y) 1/y
+    .. tab-item:: GAMS
+        :sync: gams
 
-        scalar z, x1 /2/, x2 /3/;
+        .. code-block:: text
 
-        z = reciprocal(x1) + reciprocal(x2);
-        display z;
+            $macro reciprocal(y) 1/y
+
+            scalar z, x1 /2/, x2 /3/;
+
+            z = reciprocal(x1) + reciprocal(x2);
+            display z;
 
 Automatic Conversion of a GAMSPy Model to GAMS
 ----------------------------------------------

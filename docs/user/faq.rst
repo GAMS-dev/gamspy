@@ -1,4 +1,7 @@
-.. _examples:
+.. _faq:
+
+.. meta::
+   :description: Frequently asked questions about GAMSPy: supported and default solvers, symbols and aliases, how GAMS and GAMSPy relate, licenses and proxies, Windows issues, and solving MPS or LP files.
 
 **************************
 Frequently Asked Questions
@@ -6,38 +9,7 @@ Frequently Asked Questions
 
 Which solvers does GAMSPy support?
 ----------------------------------
-At the moment, GAMSPy supports 30 solvers:
-
-- BARON
-- CBC
-- CONOPT3
-- CONOPT4
-- CONVERT
-- COPT
-- CPLEX
-- DICOPT
-- EXAMINER
-- EXAMINER2 (deprecated, will be removed in a future release)
-- GUROBI
-- HIGHS
-- IPOPT
-- IPOPTH
-- KESTREL
-- KNITRO
-- MILES
-- MINOS
-- MOSEK
-- MPSGE
-- NLPEC
-- PATH
-- PATHNLP
-- RESHOP
-- SBB
-- SCIP
-- SHOT
-- SNOPT
-- SOPLEX
-- XPRESS
+GAMSPy supports |num_available_solvers| solvers: |available_solvers|.
 
 This list can also be accessed from the command line by executing: ::
 
@@ -58,9 +30,8 @@ be queried as follows: ::
 
 All installable solvers can be listed with: ::
 
-    import gamspy_base
     import gamspy.utils as utils
-    print(utils.getInstallableSolvers(gamspy_base.directory))
+    print(utils.getInstallableSolvers())
 
 What is the default solver if I don't specify one?
 --------------------------------------------------

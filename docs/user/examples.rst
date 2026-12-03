@@ -1,3 +1,6 @@
+.. meta::
+   :description: Complete GAMSPy modeling examples as Jupyter notebooks: the transportation, nurse scheduling, blending, lumber transportation, stock selection, lot-sizing, traveling salesman and multi-commodity flow problems.
+
 Examples
 ========
 
@@ -12,6 +15,7 @@ All example notebooks and input data files are available on https://github.com/G
 * |colab_pickstock| :doc:`notebooks/pickstock` 
 * |colab_clsp| :doc:`Capacitated Lot-Sizing Problem <notebooks/clsp>`
 * |colab_tsp| :doc:`Traveling Salesman Problem <notebooks/tsp>`
+* |colab_mcf| :doc:`Multi-Commodity Flow <notebooks/mcf>`
 
 .. |colab_blend| image:: https://colab.research.google.com/assets/colab-badge.svg
         :target: https://colab.research.google.com/github/GAMS-dev/gamspy/blob/develop/docs/user/notebooks/blend_colab.ipynb
@@ -41,6 +45,10 @@ All example notebooks and input data files are available on https://github.com/G
         :target: https://colab.research.google.com/github/GAMS-dev/gamspy/blob/develop/docs/user/notebooks/tsp_colab.ipynb
         :alt: Open In Colab
 
+.. |colab_mcf| image:: https://colab.research.google.com/assets/colab-badge.svg
+        :target: https://colab.research.google.com/github/GAMS-dev/gamspy/blob/develop/docs/user/notebooks/mcf_colab.ipynb
+        :alt: Open In Colab
+
 .. toctree::
     :hidden:
 
@@ -51,3 +59,4 @@ All example notebooks and input data files are available on https://github.com/G
     notebooks/pickstock
     Capacitated Lot-Sizing Problem <notebooks/clsp>
     Traveling Salesman Problem <notebooks/tsp>
+    Multi-Commodity Flow <notebooks/mcf>

@@ -112,6 +112,72 @@ def test_drop_domain_violations_env_deprecated(monkeypatch: pytest.MonkeyPatch):
 
 
 @pytest.mark.unit
+@pytest.mark.parametrize(
+    ("name", "value"),
+    [
+        ("VALIDATION", 2),
+        ("DOMAIN_VALIDATION", "off"),
+        ("ASSUME_VARIABLE_SUFFIX", 3),
+        ("USE_PY_VAR_NAME", "maybe"),
+        ("ALLOW_AMBIGUOUS_EQUATIONS", "sometimes"),
+        ("LICENSE_PATH", 5),
+    ],
+)
+def test_set_options_rejects_invalid_value(set_options, name, value):
+    before = gp.get_option(name)
+
+    with pytest.raises(ValidationError, match=f"Invalid value .* for `{name}`"):
+        gp.set_options({name: value})
+
+    assert gp.get_option(name) == before
+
+
+@pytest.mark.unit
+def test_set_options_does_not_partially_apply_invalid_value(set_options):
+    with pytest.raises(ValidationError):
+        gp.set_options({"VALIDATION": 0, "ASSUME_VARIABLE_SUFFIX": 3})
+
+    assert gp.get_option("VALIDATION") == 1
+
+
+@pytest.mark.unit
+def test_set_options_normalizes_values(set_options, tmp_path):
+    set_options(
+        {
+            "VALIDATION": False,
+            "DOMAIN_VALIDATION": "0",
+            "ALLOW_AMBIGUOUS_EQUATIONS": "YES",
+            "LICENSE_PATH": tmp_path,
+        }
+    )
+
+    assert gp.get_option("VALIDATION") == 0
+    assert gp.get_option("DOMAIN_VALIDATION") == 0
+    assert gp.get_option("ALLOW_AMBIGUOUS_EQUATIONS") == "yes"
+    assert gp.get_option("LICENSE_PATH") == str(tmp_path)
+
+
+@pytest.mark.unit
+def test_env_options_are_validated(monkeypatch: pytest.MonkeyPatch):
+    monkeypatch.setattr(gp._config, "configuration", {})
+    monkeypatch.setenv("GAMSPY_ASSUME_VARIABLE_SUFFIX", "2")
+    gp._config._set_default_options()
+    assert gp._config.configuration["ASSUME_VARIABLE_SUFFIX"] == 2
+
+    monkeypatch.setenv("GAMSPY_VALIDATION", "yes")
+    with pytest.raises(ValidationError, match="`GAMSPY_VALIDATION`"):
+        gp._config._set_default_options()
+
+
+@pytest.mark.unit
+def test_temporary_options_restores_values():
+    with gp._config._temporary_options({"DOMAIN_VALIDATION": 0}):
+        assert gp.get_option("DOMAIN_VALIDATION") == 0
+
+    assert gp.get_option("DOMAIN_VALIDATION") == 1
+
+
+@pytest.mark.unit
 def test_get_option_reports_unknown_name():
     with pytest.raises(KeyError, match="Did you mean `STRICT_POWER_OPERATOR`"):
         gp.get_option("STRICT_POWER_OPERATR")
@@ -145,7 +211,7 @@ def test_switcher():
 def test_every_option_is_documented():
     this = os.path.dirname(os.path.abspath(__file__))
     root = this.rsplit(os.sep, maxsplit=1)[0]
-    table = join(root, "docs", "user", "advanced", "performance.rst")
+    table = join(root, "docs", "user", "advanced", "configuration.rst")
     with open(table, encoding="utf-8") as file:
         content = file.read()
 

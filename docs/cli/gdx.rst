@@ -1,3 +1,6 @@
+.. meta::
+   :description: Reference for the gamspy gdx command, which dumps the contents of a GDX file and compares two GDX files.
+
 gamspy gdx
 ==========
 

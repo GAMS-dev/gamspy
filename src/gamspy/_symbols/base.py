@@ -2411,6 +2411,7 @@ class VarEquSymbol(NumericSymbol):
             The attribute column(s) to extract (e.g., "level", "marginal"). If None, defaults to "level".
         orient : str | None, optional
             The format of the dictionary. Options are:
+
             - "natural" (default): Maps domain elements to values. If multiple columns are requested,
               the value becomes a dictionary mapping attributes to their values.
             - "columns": Returns a dictionary of columns, mimicking a pandas DataFrame structure.

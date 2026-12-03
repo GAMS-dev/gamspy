@@ -1,5 +1,8 @@
 .. _frozen_model:
 
+.. meta::
+   :description: Frozen models in GAMSPy: freeze a model instance and solve it repeatedly for many scenarios by changing only modifiable parameters and bounds, without generating the model again.
+
 *************
 Frozen Models
 *************

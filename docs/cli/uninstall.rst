@@ -1,3 +1,6 @@
+.. meta::
+   :description: Reference for the gamspy uninstall command, which removes add-on solvers or the current license from the GAMSPy installation.
+
 gamspy uninstall
 ================
 

@@ -1,3 +1,6 @@
+.. meta::
+   :description: Reference for the gamspy run command, which runs GAMSPy models with GAMS MIRO.
+
 gamspy run
 ==========
 

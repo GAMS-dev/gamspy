@@ -15,6 +15,7 @@ fundamental GAMSPy ideas and philosophy.
 
    ./debugging
    ./performance
+   ./configuration
    ./special_features
    ./miro
    ./frozen_model

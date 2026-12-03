@@ -1,5 +1,8 @@
 .. _debugging:
 
+.. meta::
+   :description: Debugging GAMSPy models: keep temporary files, write listing, log and solution GDX files, inspect the generated GAMS code and expression trees, and find the cause of infeasibility with a feasibility relaxation.
+
 *********
 Debugging
 *********

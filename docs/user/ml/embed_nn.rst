@@ -1,3 +1,6 @@
+.. meta::
+   :description: Embed a trained PyTorch neural network in a GAMSPy optimization model step by step: import the weights, create the variables and write the forward pass as constraints.
+
 ********************************************
 Embedding a Trained Neural Network in GAMSPy
 ********************************************
