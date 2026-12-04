@@ -74,15 +74,19 @@ def _get_gdx_symbol_names(filename: str) -> set[str]:
     import gamspy_base
 
     import gamspy._gdx as gdxio
+    from gamspy.exceptions import GdxException
 
     symbol_names = set()
-    with gdxio.open_gdx(gamspy_base.directory, filename) as handle:
-        _, number_of_symbols, _ = gdx.gdxSystemInfo(handle)
+    try:
+        with gdxio.open_gdx(gamspy_base.directory, filename) as handle:
+            _, number_of_symbols, _ = gdx.gdxSystemInfo(handle)
 
-        # Symbol 0 is the universe, hence the symbols are numbered from 1.
-        for symbol_number in range(1, number_of_symbols + 1):
-            _, symbol_name, _, _ = gdx.gdxSymbolInfo(handle, symbol_number)
-            symbol_names.add(symbol_name)
+            # Symbol 0 is the universe, hence the symbols are numbered from 1.
+            for symbol_number in range(1, number_of_symbols + 1):
+                _, symbol_name, _, _ = gdx.gdxSymbolInfo(handle, symbol_number)
+                symbol_names.add(symbol_name)
+    except GdxException as e:
+        raise cli_error(str(e)) from e
 
     return symbol_names
 
@@ -570,7 +574,10 @@ def gdx_diff(
     skipid_list = list(skipid) if skipid else []
 
     if skip_regex:
-        pattern = re.compile(skip_regex)
+        try:
+            pattern = re.compile(skip_regex)
+        except re.error as e:
+            raise cli_error(f"Invalid skip_regex: '{skip_regex}'. {e}") from None
 
         file1_symbol_names = _get_gdx_symbol_names(file1)
         file2_symbol_names = _get_gdx_symbol_names(file2)
@@ -586,6 +593,8 @@ def gdx_diff(
             os.path.abspath(path) for path in (file1, file2, diffile)
         )
         cwd = os.path.dirname(diffile)
+        if not os.path.isdir(cwd):
+            raise cli_error(f"Directory not found: {cwd}")
 
     # Build the command
     cmd = [GDXDIFF_PATH, file1, file2]
@@ -710,7 +719,9 @@ def _gdx_diff_json(
 
 
 @app.command(
-    help="[bold][yellow]Examples[/yellow][/bold]: gamspy gdx diff gdxfile.gdx gdxfile2.gdx",
+    help="[bold][yellow]Examples[/yellow][/bold]: gamspy gdx diff gdxfile.gdx gdxfile2.gdx\n\n"
+    "Exits with 0 if the files are equal, 1 if they differ and 2 or higher for an "
+    "error.",
     short_help="To show the differences between two GDX files.",
 )
 def diff(
@@ -775,6 +786,8 @@ def diff(
     ] = None,
     json: bool = json_option(),
 ) -> None:
+    from gamspy.exceptions import CLIError
+
     with tempfile.TemporaryDirectory() as directory:
         if json:
             reject_with_json({"--fldonly": fldonly, "--diffonly": diffonly})
@@ -784,24 +797,29 @@ def diff(
             elif not diffile.endswith(".gdx"):
                 diffile += ".gdx"
 
-        result = gdx_diff(
-            file1,
-            file2,
-            diffile,
-            eps=eps,
-            releps=releps,
-            field=field,
-            fldonly=fldonly,
-            diffonly=diffonly,
-            cmpdefaults=cmpdefaults,
-            cmpdomains=cmpdomains,
-            matrixfile=matrixfile,
-            ignoreorder=ignoreorder,
-            setdesc=setdesc,
-            id=id,
-            skipid=skipid,
-            skip_regex=skip_regex,
-        )
+        try:
+            result = gdx_diff(
+                file1,
+                file2,
+                diffile,
+                eps=eps,
+                releps=releps,
+                field=field,
+                fldonly=fldonly,
+                diffonly=diffonly,
+                cmpdefaults=cmpdefaults,
+                cmpdomains=cmpdomains,
+                matrixfile=matrixfile,
+                ignoreorder=ignoreorder,
+                setdesc=setdesc,
+                id=id,
+                skipid=skipid,
+                skip_regex=skip_regex,
+            )
+        except CLIError as e:
+            # Like diff, 1 means that the files differ, so an error exits with 2 or
+            # with the exit code of gdxdiff, which is higher.
+            raise cli_error(e.message, max(e.return_code, 2)) from e
         if json and diffile:
             echo_json(_gdx_diff_json(result, diffile, field))
             return
