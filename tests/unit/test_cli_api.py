@@ -83,6 +83,17 @@ def test_gdx_diff(gdx_files, tmp_path):
     with pytest.raises(CLIError, match="Invalid field"):
         cli.gdx_diff(first, second, diffile, field="bla")
 
+    with pytest.raises(CLIError, match="Invalid skip_regex: '\\('"):
+        cli.gdx_diff(first, second, diffile, skip_regex="(")
+
+    with pytest.raises(CLIError, match="Directory not found"):
+        cli.gdx_diff(first, second, str(tmp_path / "missing" / "diff.gdx"))
+
+    not_gdx = tmp_path / "not_gdx.gdx"
+    not_gdx.write_text("not a GDX file")
+    with pytest.raises(CLIError, match="Could not open GDX file"):
+        cli.gdx_diff(first, str(not_gdx), diffile, skip_regex="^i")
+
 
 def test_gdx_diff_with_diffile_in_another_directory(gdx_files, tmp_path, monkeypatch):
     first, second = gdx_files
@@ -163,6 +174,33 @@ def test_main_reports_cli_error(monkeypatch, capsys):
 
     assert exc_info.value.code == 1
     assert "File not found: does_not_exist.gdx" in capsys.readouterr().err
+
+
+def test_main_gdx_diff_exit_codes(gdx_files, tmp_path, monkeypatch, capsys):
+    """Like diff, 0 if the files are equal, 1 if they differ and 2 or higher for an
+    error, so that an error is not taken for a difference."""
+    first, second = gdx_files
+    not_gdx = tmp_path / "not_gdx.gdx"
+    not_gdx.write_text("not a GDX file")
+    monkeypatch.chdir(tmp_path)
+
+    def exit_code(*args: str) -> int:
+        monkeypatch.setattr(sys, "argv", ["gamspy", "gdx", "diff", *args])
+        with pytest.raises(SystemExit) as exc_info:
+            main()
+
+        capsys.readouterr()
+        return exc_info.value.code
+
+    assert exit_code(first, first) == 0
+    assert exit_code(first, second) == 1
+    assert exit_code(first, "does_not_exist.gdx") == 2
+    assert exit_code(first, second, "--field", "bla") == 2
+    assert exit_code(first, second, "--skip-regex", "(") == 2
+    assert exit_code(first, str(not_gdx), "--skip-regex", "^i") == 2
+    assert exit_code(first, second, str(tmp_path / "missing" / "diff.gdx")) == 2
+    # gdxdiff's own exit code for an error is kept
+    assert exit_code(first, str(not_gdx)) > 2
 
 
 def run_json(monkeypatch, capsys, *args):

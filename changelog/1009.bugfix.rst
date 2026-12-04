@@ -1,0 +1,1 @@
+gamspy gdx diff exits with 2 or higher for an error instead of 1, which also means that the files differ. 

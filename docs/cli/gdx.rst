@@ -132,7 +132,10 @@ Usage
 
 ::
 
-  gamspy gdx diff <file1> <file2> [OPTIONS]
+  gamspy gdx diff <file1> <file2> [diffile] [OPTIONS]
+
+Like ``diff``, ``gamspy gdx diff`` exits with 0 if the files are equal, 1 if they differ
+and 2 or higher for an error, e.g. if a file does not exist.
 
 .. list-table::
    :widths: 25 10 15 50
