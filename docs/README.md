@@ -1,22 +1,35 @@
 # GAMSPy Documentation
 
-This folder contains the documentation of GAMSPy.
+This folder contains the Sphinx source of the GAMSPy documentation
+(reStructuredText, numpydoc and nbsphinx).
 
 ## Install Dependencies
 
+From the repository root:
+
 ```sh
-pip install -r requirements.txt ----extra-index-url https://test.pypi.org/simple/
+uv sync --group doc
 ```
+
+Building also needs `make` and `pandoc` on your `PATH`.
 
 ## Build
 
 ```sh
-make clean
+cd docs
 make html
 ```
 
-## Generate Docs
+The HTML output is written to `docs/_build/html`. Run `make clean` first for a
+full rebuild.
+
+## Check
 
 ```sh
-sphinx-apidoc src/gamspy/ --separate -o bla --private
+cd docs
+make linkcheck                           # check external links
+pytest --nbmake user/notebooks/*.ipynb   # execute the notebooks
 ```
+
+The API reference pages in `reference/` are written by hand, not generated with
+`sphinx-apidoc`.

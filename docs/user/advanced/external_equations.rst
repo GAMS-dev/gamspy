@@ -1,5 +1,8 @@
 .. _external_equations:
 
+.. meta::
+   :description: External equations in GAMSPy: embed a nonlinear relationship given by your own function and derivative evaluations in a model, with the model and programming interfaces.
+
 ******************
 External Equations
 ******************
@@ -163,7 +166,7 @@ for more detailed information. In brief, your task is to download the
 `geheader.h <https://www.gams.com/latest/testlib_ml/geheader.h>`_ file and
 implement the ``gefunc`` function as specified within it. To assist you, we've
 provided `sample external module
-<https://github.com/GAMS-dev/gamspy/tree/develop/tests/integration/external_module>`_.
+<https://raw.githubusercontent.com/GAMS-dev/gamspy/refs/tags/v1.30.2/tests/integration/external_module/geheader.h>`_.
 Starting with this template is much easier than building everything from
 scratch. The ``mylib.cpp`` file contains the library code, and a ``CMakeLists.txt``
 file is included to help you build the module. The example referenced in the

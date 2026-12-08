@@ -1,3 +1,6 @@
+.. meta::
+   :description: Reference for the gamspy probe command, which collects information about the computer to fingerprint a license.
+
 gamspy probe
 ============
 

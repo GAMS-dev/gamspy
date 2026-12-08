@@ -1,7 +1,9 @@
 from __future__ import annotations
 
 from dataclasses import dataclass
-from typing import TYPE_CHECKING, Literal
+from typing import TYPE_CHECKING, Literal, TypeVar
+
+import numpy as np
 
 import gamspy._algebra.condition as condition
 import gamspy._algebra.domain as domain
@@ -17,7 +19,7 @@ from gamspy._extrinsic import ExtrinsicFunction
 from gamspy._notation import LATEX, UNICODE
 from gamspy._special_values import SpecialValues
 from gamspy._symbols.base import BaseSymbol
-from gamspy._symbols.implicits import ImplicitSet
+from gamspy._symbols.implicits import ImplicitSet, ImplicitVariable
 from gamspy._symbols.implicits.implicit_symbol import ImplicitSymbol
 from gamspy._universe import is_universe
 from gamspy.exceptions import GamspyException, ValidationError
@@ -27,7 +29,6 @@ if TYPE_CHECKING:
     from collections.abc import Iterator, Sequence
 
     import graphviz
-    import numpy as np
     import pandas as pd
 
     from gamspy import Alias, Container, Set
@@ -121,6 +122,27 @@ STATEMENT_OPERATORS = (*ASSIGNMENT_OPERATORS, "..")
 LOGICAL_OPERATORS = {"=g=": ">=", "=e=": "eq", "=l=": "<="}
 
 
+def build_comparison(
+    left: OperableType, operator: Literal["=e=", "=g=", "=l="], right: OperableType
+) -> Expression:
+    may_contain_variable = isinstance(
+        right,
+        (
+            gp_syms.Variable,
+            ImplicitVariable,
+            Expression,
+            operation.Operation,
+            condition.Condition,
+            MathOp,
+            ExtrinsicFunction,
+        ),
+    )
+    if not may_contain_variable:
+        return Expression(left, LOGICAL_OPERATORS[operator], right)
+
+    return Expression(left, operator, right)
+
+
 def split_assignment(declaration: str) -> tuple[str, str, str]:
     for operator in ASSIGNMENT_OPERATORS:
         left, separator, right = declaration.partition(f" {operator} ")
@@ -128,6 +150,24 @@ def split_assignment(declaration: str) -> tuple[str, str, str]:
             return left, operator, right
 
     raise ValidationError(f"`{declaration}` is not a valid GAMS assignment.")
+
+
+_OperandT = TypeVar("_OperandT")
+
+
+def _scalar_operand(operand: _OperandT) -> _OperandT | float | str:
+    if isinstance(operand, np.ndarray):
+        raise ValidationError(
+            "NumPy arrays cannot be used in expressions. Create a Parameter with the array as its records instead."
+        )
+
+    if isinstance(operand, np.generic):
+        operand = operand.item()
+
+    if isinstance(operand, float):
+        return utils._map_special_values(operand)
+
+    return operand
 
 
 def get_operand_gams_repr(operand: object) -> str:
@@ -593,11 +633,9 @@ class Expression(operable.Operable):
         operator: str,
         right: OperableType | str | None,
     ) -> None:
-        self.left = utils._map_special_values(left) if isinstance(left, float) else left
+        self.left = _scalar_operand(left)
         self.operator = operator
-        self.right = (
-            utils._map_special_values(right) if isinstance(right, float) else right
-        )
+        self.right = _scalar_operand(right)
 
         self._representation: str | None = None
         self._left_domain: Sequence = []

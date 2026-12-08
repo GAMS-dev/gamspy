@@ -1,5 +1,8 @@
 .. _miro:
 
+.. meta::
+   :description: Turn GAMSPy models into GAMS MIRO applications by annotating the input and output symbols, and start them with gamspy run miro.
+
 *********
 GAMS MIRO
 *********

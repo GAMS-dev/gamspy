@@ -144,7 +144,7 @@ class Linear(_WeightedLayer):
             - For backward compatibility, this result object can be unpacked as a tuple: `output, equations = linear(input)`.
             - `weight` and `bias` are available as variables if `make_variable` was called.
             - `weight` and `bias` are available as parameters if `load_weights` was called.
-            - `input_bounds` and `output_bounds`are available as parameters if `propogate_bounds=True`.
+            - `input_bounds` and `output_bounds` are available as parameters if `propagate_bounds=True`.
 
         Parameters
         ----------

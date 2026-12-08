@@ -74,7 +74,8 @@ def test_model(transport):
     demand[j] = Sum(i, x[i, j]) >= b[j]
 
     with pytest.raises(
-        TypeError, match=r"Container must of type `Container` but found <class 'str'>"
+        TypeError,
+        match=r"Container must be of type `Container` but found <class 'str'>",
     ):
         Model(container="invalidtype")
 
@@ -1604,6 +1605,17 @@ def test_model_instance_mcp():
         "coefficient": [1.0],
         "nonlinear": [False],
     }
+
+
+def test_model_instance_names():
+    m = gp.Container()
+    x = gp.Variable(m, "x")
+    e = gp.Equation(m, "e", definition=x <= 3)
+    model = gp.Model(m, "mod", equations=[e], problem="LP", sense="max", objective=x)
+
+    instance = model.getModelInstance(gp.Options(lp="conopt"))
+    assert instance.equations["name"].tolist() == ["e"]
+    assert instance.variables["name"].tolist() == ["x"]
 
 
 def test_model_instance_indicators():

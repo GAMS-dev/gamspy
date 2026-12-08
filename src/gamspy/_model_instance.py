@@ -144,6 +144,7 @@ def generate_model_instance(model: Model, options: Options) -> ModelInstance:
 
     model._add_runtime_options(options)
     container._add_statement(f"{model.name}.justScrDir = 1;")
+    container._add_statement(f"{model.name}.dictFile = 1;")
     container._add_statement(model._generate_solve_string() + ";")
 
     with options._temporary_extra_options({"solvercntr": control_file}):

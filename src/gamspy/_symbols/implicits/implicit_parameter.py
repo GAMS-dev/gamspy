@@ -8,14 +8,11 @@ import pandas as pd
 
 import gamspy._algebra.expression as expression
 import gamspy._algebra.operable as operable
-import gamspy._algebra.operation as operation
 import gamspy._symbols as syms
 import gamspy._validation as validation
-import gamspy.math.misc as misc
 import gamspy.utils as utils
 from gamspy._internals import DataSource
 from gamspy._symbols.implicits.implicit_symbol import ImplicitSymbol
-from gamspy._symbols.implicits.implicit_variable import ImplicitVariable
 from gamspy._symbols.utils import assign
 from gamspy._universe import UNIVERSE
 from gamspy.math.matrix import _transpose
@@ -158,19 +155,7 @@ class ImplicitParameter(ImplicitSymbol, operable.Operable):
         )
 
     def __eq__(self, other: OperableType) -> Expression:
-        op = "eq"
-        if isinstance(
-            other,
-            (
-                syms.Variable,
-                ImplicitVariable,
-                expression.Expression,
-                operation.Operation,
-                misc.MathOp,
-            ),
-        ):
-            op = "=e="
-        return expression.Expression(self, op, other)
+        return expression.build_comparison(self, "=e=", other)
 
     def __ne__(self, other: OperableType) -> Expression:
         return expression.Expression(self, "ne", other)

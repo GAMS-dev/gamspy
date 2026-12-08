@@ -1,5 +1,8 @@
 .. _gamspy_install:
 
+.. meta::
+   :description: Reference for the gamspy install command, which installs add-on solvers or a license into the GAMSPy installation.
+
 gamspy install
 ==============
 

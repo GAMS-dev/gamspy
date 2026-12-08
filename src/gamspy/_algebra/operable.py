@@ -25,6 +25,8 @@ class Operable:
     to be used in Expressions
     """
 
+    __array_ufunc__ = None
+
     def __iter__(self) -> typing.NoReturn:
         raise ValidationError(
             "GAMSPy symbols are not iterable. If you want to iterate on records, iterate over <symbol>.records."
@@ -147,6 +149,10 @@ class Operable:
 
     def __mod__(self, other: OperableType) -> MathOp:
         return gamspy_math.mod(self, other)
+
+    def __rmod__(self, other: OperableType) -> MathOp:
+        # e.g. 5 % a[i] -> where 5 is other and a[i] is self.
+        return gamspy_math.mod(other, self)
 
     # and, or, xor
     def __and__(self, other: OperableType) -> Expression:

@@ -1,5 +1,8 @@
 .. _developerguide:
 
+.. meta::
+   :description: Contributing to GAMSPy: how GAMSPy interacts with GAMS, the contribution workflow, setting up the development tools, building the documentation, running tests and benchmarks, and making a release.
+
 ***************
 Developer Guide
 ***************

@@ -10,6 +10,8 @@ import sys
 from datetime import datetime
 
 sys.path.insert(0, os.path.abspath("../src"))
+# Local extensions
+sys.path.insert(0, os.path.abspath("_ext"))
 
 
 # -- Project information -----------------------------------------------------
@@ -47,23 +49,45 @@ extensions = [
     "sphinx_design",
     "sphinx_copybutton",
     "nbsphinx",
+    # napoleon must be loaded before numpydoc: run after it, napoleon strips the
+    # indentation of the comment numpydoc appends to every docstring.
+    "sphinx.ext.napoleon",
     "numpydoc",
     "matplotlib.sphinxext.plot_directive",
     "IPython.sphinxext.ipython_console_highlighting",
     "IPython.sphinxext.ipython_directive",
-    "sphinx.ext.mathjax",
-    "sphinx_design",
-    "sphinx_copybutton",
-    "sphinx.ext.napoleon",
     "sphinx_favicon",
-    "sphinx_tabs.tabs",
     "sphinxext.opengraph",
-    "sphinx_sitemap",
+    "llms_txt",
 ]
 
+# numpydoc renders the NumPy-style docstrings; napoleon only the few Google-style
+# sections (Note:, Returns:, ...) that some docstrings still use.
+napoleon_numpy_docstring = False
+numpydoc_class_members_toctree = False
+# These are StrEnums: listing inherited members would pull in str methods
+# (count, find, ...) whose signatures autodoc cannot format.
+numpydoc_show_inherited_class_members = {
+    "gamspy.FileFormat": False,
+    "gamspy.EquationType": False,
+}
 copybutton_prompt_text = ">>> "
+
+# The solver list in the FAQ comes from GAMSPy itself so that it cannot go stale.
+_available_solvers = gamspy.utils.getAvailableSolvers()
+rst_epilog = f"""
+.. |num_available_solvers| replace:: {len(_available_solvers)}
+.. |available_solvers| replace:: {", ".join(_available_solvers)}
+"""
+
 templates_path = ["_templates"]
-exclude_patterns = ["_build", "Thumbs.db", ".DS_Store"]
+exclude_patterns = [
+    "_build",
+    "Thumbs.db",
+    ".DS_Store",
+    # Copies for the "Open in Colab" badges, which load them from GitHub.
+    "user/notebooks/*_colab.ipynb",
+]
 
 # -- Options for HTML output -------------------------------------------------
 # https://www.sphinx-doc.org/en/master/usage/configuration.html#options-for-html-output
@@ -131,9 +155,55 @@ ogp_description_length = 200
 # READTHEDOCS_CANONICAL_URL already carries the language/version path, so emit
 # bare page links to avoid duplicating it.
 sitemap_url_scheme = "{link}"
+# The sitemap needs the base URL, which only Read the Docs provides.
+if html_baseurl:
+    extensions.append("sphinx_sitemap")
 
-# Analytics
+# -- llms.txt (docs/_ext/llms_txt.py) -----------------------------------------
+llms_txt_base_url = ogp_site_url
+llms_txt_summary = (
+    "GAMSPy is a fast algebraic modeling and mathematical optimization package in Python."
+    " It is an algebraic modeling interface that turns Python objects (Container, Set, Parameter,"
+    " Variable, Equation, Model) into GAMS code and solves the models with GAMS"
+    " and its solvers."
+)
+llms_txt_details = f"""- Install with `pip install gamspy`, import with `import gamspy as gp`.
+- This is the documentation of GAMSPy {version}.
+- The text of the guides and the CLI reference is in
+  [llms-full.txt]({llms_txt_base_url}llms-full.txt). For the API, read the
+  docstrings of the installed `gamspy` package. If you do not have access to 
+  the package, fetch specific API pages from the online reference listed in 
+  https://gamspy.readthedocs.io/en/latest/reference/index.html
+"""
+llms_txt_optional = ["Release Notes"]
+llms_txt_full_exclude = ["API Reference"]
+
+
+def _unscope_builtin_refs(app, doctree):
+    """Resolve references to builtins such as ``type`` by exact name only.
+
+    Sphinx searches annotation references in signatures (``type[_SymbolT]``)
+    fuzzily, so ``type`` would match both ``Equation.type`` and
+    ``Variable.type``, warn, and link to the wrong one.
+    """
+    import builtins
+
+    from sphinx.addnodes import pending_xref
+
+    for node in doctree.findall(pending_xref):
+        if (
+            node.get("refdomain") == "py"
+            and node.get("reftype") == "class"
+            and node.get("reftarget") in vars(builtins)
+            and node.hasattr("refspecific")
+            and not node["refspecific"]
+        ):
+            del node["refspecific"]
+
+
 def setup(app):
+    app.connect("doctree-read", _unscope_builtin_refs)
+    # Analytics
     app.add_js_file(
         "https://plausible.io/js/plausible.js",
         async_="async",

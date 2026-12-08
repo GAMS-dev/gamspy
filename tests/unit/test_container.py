@@ -1378,6 +1378,51 @@ def test_mcp_serialization(transport) -> None:
 
 
 @pytest.mark.unit
+def test_serialize_matches_equation_to_variable_sequence(tmp_path) -> None:
+    m = Container()
+    x = Variable(m, "x")
+    y = Variable(m, "y")
+    e = Equation(m, "e")
+    e[...] = x + y >= 1
+
+    Model(m, "mcp", problem=Problem.MCP, matches={e: [x, y]})
+
+    serialization_path = os.path.join(tmp_path, "matches_sequence.zip")
+    serialize(m, serialization_path)
+    m2 = deserialize(serialization_path)
+
+    matches = m2.models["mcp"]._matches
+    assert list(matches) == [m2["e"]]
+    assert [variable.name for variable in matches[m2["e"]]] == ["x", "y"]
+
+
+@pytest.mark.unit
+def test_serialize_unsolved_feasibility_model(tmp_path) -> None:
+    m = Container()
+    x = Variable(m, "x", type="positive")
+    minimum_x = Equation(m, "minimum_x", definition=x >= 1)
+    Model(
+        m,
+        "feasibility_lp",
+        equations=[minimum_x],
+        problem=Problem.LP,
+        sense=Sense.FEASIBILITY,
+    )
+
+    serialization_path = os.path.join(tmp_path, "feasibility.zip")
+    serialize(m, serialization_path)
+    m2 = deserialize(serialization_path)
+
+    model = m2.models["feasibility_lp"]
+    assert model.sense == Sense.FEASIBILITY
+    assert [equation.name for equation in model.equations] == [
+        "minimum_x",
+        "feasibility_lp_objective",
+    ]
+    assert model.equations[-1] is m2["feasibility_lp_objective"]
+
+
+@pytest.mark.unit
 def test_deserialize_variable_with_universe_domain(transport, tmp_path):
     m = transport.container
     t = Set(m, "t", records=["a", "b"])
@@ -3085,6 +3130,96 @@ def test_redefine_loaded_equation_with_definition(tmp_path):
     m2.close()
 
 
+def _redefinition_values(symbol, i):
+    # Returns the symbol's values on the Python side and on the GAMS side.
+    m = symbol.container
+    in_gams = Parameter(m, domain=i)
+    if isinstance(symbol, Set):
+        in_gams[i].where[symbol[i]] = 1
+        return dict.fromkeys(symbol.toList(), 1.0), in_gams.toDict()
+
+    if isinstance(symbol, Parameter):
+        in_gams[i] = symbol[i]
+        return symbol.toDict(), in_gams.toDict()
+
+    in_gams[i] = symbol.l[i]
+    records = symbol.records
+    return dict(zip(records["i"], records["level"], strict=True)), in_gams.toDict()
+
+
+_REDEFINITION_CASES = {
+    "set": (Set, ["a", "b"], ["b"]),
+    "parameter": (Parameter, [("a", 1), ("b", 2)], [("a", 5)]),
+    "variable": (
+        Variable,
+        pd.DataFrame({"i": ["a", "b"], "level": [1.0, 2.0]}),
+        pd.DataFrame({"i": ["a"], "level": [5.0]}),
+    ),
+    "equation": (
+        Equation,
+        pd.DataFrame({"i": ["a", "b"], "level": [1.0, 2.0]}),
+        pd.DataFrame({"i": ["a"], "level": [5.0]}),
+    ),
+}
+
+
+@pytest.mark.unit
+@pytest.mark.parametrize("kind", _REDEFINITION_CASES)
+def test_redefine_without_records_keeps_records(kind):
+    cls, records, _ = _REDEFINITION_CASES[kind]
+    m = Container()
+    i = Set(m, "i", records=["a", "b"])
+    symbol = cls(m, "s", domain=i, records=records)
+    expected, _ = _redefinition_values(symbol, i)
+
+    assert cls(m, "s", domain=i) is symbol
+    in_python, in_gams = _redefinition_values(symbol, i)
+    assert in_python == in_gams == expected
+
+    # Changing only the description keeps the records as well.
+    cls(m, "s", domain=i, description="new description")
+    assert symbol.description == "new description"
+    in_python, in_gams = _redefinition_values(symbol, i)
+    assert in_python == in_gams == expected
+    m.close()
+
+
+@pytest.mark.unit
+@pytest.mark.parametrize("kind", _REDEFINITION_CASES)
+def test_redefine_without_records_after_assignment(kind):
+    cls, _, _ = _REDEFINITION_CASES[kind]
+    m = Container()
+    i = Set(m, "i", records=["a", "b"])
+    symbol = cls(m, "s", domain=i)
+    if cls is Set:
+        symbol[i] = True
+    elif cls is Parameter:
+        symbol[i] = 7
+    else:
+        symbol.l[i] = 7
+
+    cls(m, "s", domain=i)
+    in_python, in_gams = _redefinition_values(symbol, i)
+    assert in_python == in_gams
+    assert len(in_python) == 2
+    m.close()
+
+
+@pytest.mark.unit
+@pytest.mark.parametrize("kind", _REDEFINITION_CASES)
+def test_redefine_with_records_replaces_records(kind):
+    cls, records, new_records = _REDEFINITION_CASES[kind]
+    m = Container()
+    i = Set(m, "i", records=["a", "b"])
+    symbol = cls(m, "s", domain=i, records=records)
+
+    cls(m, "s", domain=i, records=new_records)
+    in_python, in_gams = _redefinition_values(symbol, i)
+    assert in_python == in_gams
+    assert len(in_python) == 1
+    m.close()
+
+
 @pytest.mark.unit
 def test_failed_run_does_not_leak_extra_options():
     m = Container()
@@ -3139,4 +3274,33 @@ def test_failed_records_leave_no_temp_symbol():
     assert m.listParameters() == ["a"]
     a[i] = 2
     assert a.toList() == [("i1", 2.0), ("i2", 2.0)]
+    m.close()
+
+
+@pytest.mark.unit
+def test_temp_model_and_frozen_temp_parameter_leave_no_symbols():
+    m = Container()
+    v = Variable(m, "v")
+    symbols = set(m.data)
+
+    with (
+        m._temp_symbol(Parameter, description="lower bound") as p,
+        m._temp_symbol(Equation) as e,
+    ):
+        p.setRecords(1)
+        e[...] = v >= p
+        # A non-Variable objective makes the model generate its own symbols.
+        with m._temp_model(
+            problem=Problem.LP, equations=[e], sense=Sense.MIN, objective=2 * v
+        ) as model:
+            model.freeze(modifiables=[p])
+            p.setRecords(3)
+            model.solve()
+            model.unfreeze()
+            assert model.objective_value == 6
+            assert set(m.data) > symbols | {p.name, e.name}
+
+    assert set(m.data) == symbols
+    assert m.models == {}
+    assert not any(name.startswith("autotemp") for name in Model._autogen_symbols)
     m.close()

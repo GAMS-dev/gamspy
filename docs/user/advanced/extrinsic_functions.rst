@@ -1,5 +1,8 @@
 .. _extrinsic_functions:
 
+.. meta::
+   :description: Extrinsic functions in GAMSPy: import functions from an external library into a model, build your own extrinsic library, and how extrinsic functions compare to external equations.
+
 *******************
 Extrinsic Functions
 *******************

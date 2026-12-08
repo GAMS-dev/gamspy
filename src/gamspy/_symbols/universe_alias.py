@@ -183,12 +183,12 @@ class UniverseAlias(BaseSymbol):
     @property
     def description(self) -> str:
         """
-        Always 'Aliased with *' for universe alias
+        Always ``'Aliased with *'`` for universe alias
 
         Returns
         -------
         str
-            Always 'Aliased with *'
+            Always ``'Aliased with *'``
         """
         return "Aliased with *"
 

@@ -598,7 +598,7 @@ def test_validations(transport):
         file.close()
 
         with open(file.name) as f:
-            assert ">>  rtmaxv 1.e12" in f.read()
+            assert "Setting 'rtmaxv': 1000000000000" in f.read()
 
         options_path = os.path.join(m.working_directory, "conopt4.opt")
         assert os.path.exists(options_path)
@@ -609,7 +609,7 @@ def test_validations(transport):
         file.close()
 
         with open(file.name) as f:
-            assert ">>  rtmaxv 1.e12" not in f.read()
+            assert "Setting 'rtmaxv'" not in f.read()
 
 
 @pytest.mark.integration

@@ -51,7 +51,7 @@ Here is the general syntax for defining a model, illustrated by a knapsack probl
     If no name is provided, GAMSPy uses the name of the Python variable the model is
     assigned to (``knapsack`` above) by default. If that name is already taken by a model or a symbol,
     or cannot be determined, a unique name is generated instead. This behavior can be changed via
-    ``USE_PY_VAR_NAME`` configuration. See :ref:`_setting_gamspy_configurations`.
+    ``USE_PY_VAR_NAME`` configuration. See :ref:`setting_gamspy_configurations`.
 
 .. note::
     If you create a model with the name of an existing model, e.g.

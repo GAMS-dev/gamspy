@@ -18,6 +18,8 @@ from gamspy._internals import EPS, NA, UNDEF, DomainStatus
 from gamspy._special_values import SpecialValues
 from gamspy._symbols.utils import (
     _assert_axes_no_nans,
+    _domain_categorical_dtype,
+    _domain_categories,
     _flatten_and_convert,
     _flatten_columns,
     _get_implied_dimension_from_axes,
@@ -80,6 +82,26 @@ def _remap_special_values(column: pd.Series) -> pd.Series:
         for x in column.to_numpy(dtype=object)
     ]
     return pd.Series(values, index=column.index, dtype=object)
+
+
+def _domain_product(domain: list[Set | Alias | UniverseAlias]) -> pd.DataFrame:
+    """
+    One categorical column per domain holding the cartesian product of its labels, in
+    the row-major order of an array with shape Symbol.shape.
+    """
+    categories = [_domain_categories(d) for d in domain]
+    codes = cartesian_product(*(np.arange(len(cats)) for cats in categories))
+
+    # The codes index the very labels they were built from, so they are in-bounds by construction
+    return pd.DataFrame(
+        {
+            n: pd.Categorical.from_codes(
+                codes=codes[n], dtype=_domain_categorical_dtype(cats), validate=False
+            )
+            for n, cats in enumerate(categories)
+        },
+        copy=False,
+    )
 
 
 def _empty_texts(size: int) -> ExtensionArray | np.ndarray:
@@ -336,25 +358,7 @@ class ParameterIngestor(BaseIngestor):
         else:
             # A regular domain status implies that every domain is a symbol.
             domain = cast("list[Set | Alias | UniverseAlias]", self.symbol.domain)
-            codes = [np.arange(len(d._getUELs(ignore_unused=True))) for d in domain]
-            df = pd.DataFrame(dict(enumerate(cartesian_product(*tuple(codes)))))
-
-            for n, d in enumerate(domain):
-                domain_records = d.records
-                assert domain_records is not None
-                # Codes come from a cartesian product of arange(...) over each
-                # domain's UELs, so they are in-bounds by construction: skip the
-                # redundant validation pandas would otherwise run.
-                dtype = pd.CategoricalDtype._from_fastpath(
-                    categories=domain_records.iloc[:, 0].cat.categories,
-                    ordered=domain_records.iloc[:, 0].cat.ordered,
-                )
-                df.isetitem(
-                    n,
-                    pd.Categorical.from_codes(
-                        codes=df.iloc[:, n], dtype=dtype, validate=False
-                    ),
-                )
+            df = _domain_product(domain)
 
         df["value"] = records.reshape(-1, 1)
         df = self._filter_default_records(df, [0.0])
@@ -671,25 +675,7 @@ class VarEquIngestor(BaseIngestor):
         else:
             # A regular domain status implies that every domain is a symbol.
             domain = cast("list[Set | Alias | UniverseAlias]", self.symbol.domain)
-            codes = [np.arange(len(d._getUELs(ignore_unused=True))) for d in domain]
-            df = pd.DataFrame(dict(enumerate(cartesian_product(*tuple(codes)))))
-
-            for n, d in enumerate(domain):
-                domain_records = d.records
-                assert domain_records is not None
-                # Codes come from a cartesian product of arange(...) over each
-                # domain's UELs, so they are in-bounds by construction: skip the
-                # redundant validation pandas would otherwise run.
-                dtype = pd.CategoricalDtype._from_fastpath(
-                    categories=domain_records.iloc[:, 0].cat.categories,
-                    ordered=domain_records.iloc[:, 0].cat.ordered,
-                )
-                df.isetitem(
-                    n,
-                    pd.Categorical.from_codes(
-                        codes=df.iloc[:, n], dtype=dtype, validate=False
-                    ),
-                )
+            df = _domain_product(domain)
 
         for i in records:
             df[i] = records[i].reshape(-1, 1)

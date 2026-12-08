@@ -11,13 +11,24 @@ from pandas.api.types import infer_dtype
 import gamspy._algebra.expression as expression
 import gamspy._algebra.sparse as sparse
 import gamspy.utils as utils
-from gamspy._categoricals import assemble_categorical, rstrip_categories
+from gamspy._categoricals import (
+    assemble_categorical,
+    rstrip_categories,
+    used_categories,
+)
 from gamspy._internals import DataSource
 from gamspy.exceptions import ValidationError
 
 if TYPE_CHECKING:
     from gamspy._algebra.sparse import SparseAssignment
-    from gamspy._symbols import Alias, Equation, Parameter, Set, Variable
+    from gamspy._symbols import (
+        Alias,
+        Equation,
+        Parameter,
+        Set,
+        UniverseAlias,
+        Variable,
+    )
     from gamspy._symbols.base import VarEquSymbol
     from gamspy._symbols.implicits import ImplicitParameter, ImplicitSet
     from gamspy._types import OperableType, ValidatedDomainType
@@ -49,6 +60,34 @@ def _quote_description(description: str) -> str:
 
 def _get_implied_dimension_from_axes(records: pd.DataFrame | pd.Series) -> int:
     return sum([axis.nlevels for axis in records.axes])
+
+
+def _domain_categories(symobj: Set | Alias | UniverseAlias) -> pd.Index | list[str]:
+    """
+    The labels a domain symbol contributes, in category order and as a pandas Index
+    when possible.
+    """
+    from gamspy._symbols import UniverseAlias
+
+    records = symobj.records
+    if isinstance(symobj, UniverseAlias) or symobj.dimension != 1 or records is None:
+        return symobj._getUELs(ignore_unused=True)
+
+    column = records.iloc[:, 0]
+    if not isinstance(column.dtype, pd.CategoricalDtype):
+        return symobj._getUELs(ignore_unused=True)
+
+    return used_categories(column.array.codes, column.cat.categories)
+
+
+def _domain_categorical_dtype(
+    categories: pd.Index | list[str],
+) -> pd.CategoricalDtype:
+    if isinstance(categories, pd.Index):
+        # Domain labels are unique by construction
+        return pd.CategoricalDtype._from_fastpath(categories=categories, ordered=True)
+
+    return pd.CategoricalDtype(categories, ordered=True)
 
 
 def _level_codes_and_labels(axis: pd.Index, n: int) -> tuple[np.ndarray, pd.Index]:

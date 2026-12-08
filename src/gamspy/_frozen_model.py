@@ -580,6 +580,7 @@ class FrozenModel:
             lines.append(scenario)
 
         lines.append(f"{model.name}.justScrDir = 1;")
+        lines.append(f"{model.name}.dictFile = 1;")
         solve_string = model._generate_solve_string()
 
         if params:

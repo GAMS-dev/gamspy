@@ -1,3 +1,6 @@
+.. meta::
+   :description: Reference for the gamspy show command, which shows the license and the base directory of the GAMSPy installation.
+
 gamspy show
 ===========
 
@@ -27,6 +30,10 @@ Usage
      - -v
      - False
      - Show verbose information about the license.
+   * - -\-json
+     - 
+     - False
+     - Prints the license path, type, expiration date and licensed solvers as JSON.
 
 Example::
 
@@ -56,7 +63,7 @@ Usage
 
 ::
 
-  gamspy show base
+  gamspy show base [--json]
 
 Example::
 

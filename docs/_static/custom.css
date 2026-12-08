@@ -2,30 +2,8 @@
     table-layout: unset;
 }
 
-#module-gamspy .class {
-    border-top: 2px solid black;
-}
-
 .navbar-icon-links img.icon-link-image {
     height: 1.25em;
-}
-
-.icon-link-table {
-  width: 14px;
-  height: auto;
-  margin-left: 15px;
-  vertical-align: middle;
-}
-
-.admonition-information {
-    background-color: #e0f7fa;  /* Light blue background */
-    border-left: 3px solid #007acc;  /* Blue border on the left */
-    padding: 10px;
-    margin: 10px 0;
-}
-.admonition-information .admonition-title {
-    color: #007acc;  /* Blue title text */
-    font-weight: bold;
 }
 
 .sd-card .sd-card-img-top {
@@ -36,14 +14,37 @@
     margin-top: 10px;
   }
 
-  html[data-theme=dark] .sd-card img[src*='.svg'] {
-    filter: invert(0.82) brightness(0.8) contrast(1.2);
+  /* The theme colors only the header, body and footer of a card, so the strip
+     behind the top image would show the page background. */
+  .bd-content .sd-card:has(> .sd-card-img-top) {
+    background-color: var(--pst-color-on-background);
   }
 
-.sphinx-tabs-panel {
-    background: none;
+  html[data-theme=dark] .bd-content .sd-card img.sd-card-img-top {
+    background-color: transparent;
+    filter: invert(0.85);
+  }
+
+/* API Reference index: show each group's caption as a heading and its entries
+   indented below it, in columns since the names are short. */
+.toctree-wrapper.api-group p.caption {
+    font-size: 1.25em;
+    margin-top: 1.75rem;
+    padding-bottom: 0.25rem;
+    border-bottom: 1px solid var(--pst-color-border);
 }
 
-.sphinx-tabs-tab[aria-selected="true"] {
-    background: none;
+.toctree-wrapper.api-group > ul {
+    padding-left: 1.5em;
+    margin-top: 0.5rem;
+    columns: 3 12rem;
+    column-gap: 2rem;
+}
+
+.toctree-wrapper.api-group li {
+    break-inside: avoid;
+}
+
+.toctree-wrapper.api-group .toctree-l1 > a {
+    font-size: 1.05em;
 }

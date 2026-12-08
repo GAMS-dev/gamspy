@@ -1,5 +1,8 @@
 .. _gamspy_mps2gms:
 
+.. meta::
+   :description: Reference for the gamspy mps2gms command, which translates an MPS or LP file into GAMSPy and GAMS programs with a GDX data file.
+
 gamspy mps2gms
 ==============
 

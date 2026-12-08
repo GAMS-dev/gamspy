@@ -8,11 +8,8 @@ from gams.core.gdx import GMS_DT_PAR
 import gamspy._algebra.expression as expression
 import gamspy._algebra.number as number
 import gamspy._algebra.operable as operable
-import gamspy._algebra.operation as operation
-import gamspy._symbols as syms
 import gamspy._symbols.implicits as implicits
 import gamspy._validation as validation
-import gamspy.math.misc as misc
 import gamspy.utils as utils
 from gamspy._internals import PARAMETER_ATTRIBUTES, DataSource
 from gamspy._records_ingestion import ParameterIngestor
@@ -244,19 +241,7 @@ class Parameter(operable.Operable, NumericSymbol):
         )
 
     def __eq__(self, other: OperableType) -> Expression:
-        op = "eq"
-        if isinstance(
-            other,
-            (
-                syms.Variable,
-                implicits.ImplicitVariable,
-                expression.Expression,
-                operation.Operation,
-                misc.MathOp,
-            ),
-        ):
-            op = "=e="
-        return expression.Expression(self, op, other)
+        return expression.build_comparison(self, "=e=", other)
 
     def __ne__(self, other: OperableType) -> Expression:
         return expression.Expression(self, "ne", other)
@@ -378,6 +363,7 @@ class Parameter(operable.Operable, NumericSymbol):
         ----------
         orient : str | None, optional
             The format of the dictionary. Options are:
+
             - "natural" (default): Maps domain elements to values (e.g., `{'A': 10.0}`).
               For multi-dimensional parameters, keys are tuples (e.g., `{(A, X): 10.0}`).
             - "columns": Returns a dictionary of columns (e.g., `{'i': {0: 'A'}, 'value': {0: 10.0}}`).

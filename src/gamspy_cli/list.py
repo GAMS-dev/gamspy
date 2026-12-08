@@ -4,6 +4,8 @@ from dataclasses import dataclass, field
 
 import typer
 
+from .util import echo_json, json_option, reject_with_json
+
 app = typer.Typer(
     short_help="To list solvers.",
     help="[bold][yellow]Examples[/yellow][/bold]: gamspy list solvers --all | gamspy list solvers --defaults",
@@ -239,6 +241,47 @@ def _print_solver_tables(*, all: bool) -> None:
     )
 
 
+def _default_solvers() -> dict[str, str]:
+    import gamspy_base
+
+    import gamspy.utils as utils
+
+    return utils.getDefaultSolvers(
+        gamspy_base.directory, utils._get_license_path(gamspy_base.directory)
+    )
+
+
+def _print_solvers_json(*, all: bool) -> None:
+    default_solvers = _default_solvers()
+    infos = list_solvers(all=all)
+    common = ("name", "installed", "licensed", "size_limited")
+    echo_json(
+        {
+            "solvers": [
+                {
+                    **{key: getattr(info, key) for key in common},
+                    "default_for": [
+                        problem
+                        for problem, solver in default_solvers.items()
+                        if solver == info.name
+                    ],
+                    "problem_types": info.capabilities,
+                }
+                for info in infos
+                if not info.is_tool
+            ],
+            "tools": [
+                {
+                    **{key: getattr(info, key) for key in common},
+                    "description": _SOLVER_TOOLS[info.name],
+                }
+                for info in infos
+                if info.is_tool
+            ],
+        }
+    )
+
+
 @app.command()
 def solvers(
     all: bool = typer.Option(False, "--all", "-a", help="Shows all available solvers."),
@@ -251,8 +294,16 @@ def solvers(
     defaults: bool = typer.Option(
         False, "--defaults", "-d", help="Shows default solvers."
     ),
+    json: bool = json_option(),
 ) -> None:
-    import gamspy_base
+    if json:
+        reject_with_json({"--installables": installables})
+        if defaults:
+            echo_json({"defaults": _default_solvers()})
+        else:
+            _print_solvers_json(all=all)
+        return
+
     from rich.console import Console
     from rich.table import Table
 
@@ -268,9 +319,7 @@ def solvers(
         installable_solvers = utils.getInstallableSolvers()
         console.print(", ".join(installable_solvers))
     elif defaults:
-        default_solvers = utils.getDefaultSolvers(
-            gamspy_base.directory, utils._get_license_path(gamspy_base.directory)
-        )
+        default_solvers = _default_solvers()
         table = Table("Problem", "Solver")
         for problem in default_solvers:
             try:

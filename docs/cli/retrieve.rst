@@ -1,5 +1,8 @@
 .. _gamspy_retrieve:
 
+.. meta::
+   :description: Reference for the gamspy retrieve command, which retrieves a license with an access code and the node information of another computer.
+
 gamspy retrieve
 ===============
 

@@ -1,3 +1,6 @@
+.. meta::
+   :description: Reference for the gamspy gdx command, which dumps the contents of a GDX file and compares two GDX files.
+
 gamspy gdx
 ==========
 
@@ -122,10 +125,17 @@ Usage
      - 
      - None
      - New header for CSV output
+   * - --json
+     - 
+     - False
+     - Print the symbols and their records as JSON. Can only be combined with ``--symb``.
 
 ::
 
-  gamspy gdx diff <file1> <file2> [OPTIONS]
+  gamspy gdx diff <file1> <file2> [diffile] [OPTIONS]
+
+Like ``diff``, ``gamspy gdx diff`` exits with 0 if the files are equal, 1 if they differ
+and 2 or higher for an error, e.g. if a file does not exist.
 
 .. list-table::
    :widths: 25 10 15 50
@@ -187,6 +197,10 @@ Usage
      - 
      - None
      - Regular expression pattern to skip identifiers
+   * - --json
+     - 
+     - False
+     - Print the differing symbols and records as JSON. Exits with 0 whether or not the files differ.
 
 Examples
 --------

@@ -455,7 +455,7 @@ class Model(metaclass=ModelConstructor):
     ) -> None:
         if container is not None and not isinstance(container, gp.Container):
             raise TypeError(
-                f"Container must of type `Container` but found {type(container)}"
+                f"Container must be of type `Container` but found {type(container)}"
             )
 
         self._is_mpsge = False
@@ -650,7 +650,7 @@ class Model(metaclass=ModelConstructor):
                     if isinstance(value, gp.Variable):
                         matches[key.name] = value.name
                     else:
-                        matches[key.name] = (variable.name for variable in value)
+                        matches[key.name] = [variable.name for variable in value]
                 else:
                     assert isinstance(value, gp.Variable)
                     for equation in key:

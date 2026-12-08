@@ -27,6 +27,15 @@ from gamspy._feasibility_relaxation import FeasibilityRelaxation
 from gamspy._guss import GUSSScenarioDict
 from gamspy._model import FileFormat, Model, ModelStatus, Problem, Sense, SolveStatus
 from gamspy._model_instance import ModelInstance
+from gamspy._multi_objective import (
+    Augmecon2Options,
+    MultiObjectiveModel,
+    MultiObjectiveOptions,
+    MultiObjectiveResult,
+    Objective,
+    RandomWeightingOptions,
+    SandwichingOptions,
+)
 from gamspy._options import ConvertOptions, FreezeOptions, Options
 from gamspy._serialization import deserialize, serialize
 from gamspy._special_values import SpecialValues
@@ -100,4 +109,11 @@ __all__ = [
     "set_options",
     "serialize",
     "deserialize",
+    "Objective",
+    "MultiObjectiveModel",
+    "MultiObjectiveOptions",
+    "MultiObjectiveResult",
+    "Augmecon2Options",
+    "RandomWeightingOptions",
+    "SandwichingOptions",
 ]
