@@ -40,7 +40,6 @@ class FreshVenv(NamedTuple):
 @pytest.fixture
 def fresh_venv():
     repo_root = os.path.dirname(os.path.dirname(os.path.dirname(__file__)))
-    license_path = gp.utils._get_license_path(gamspy_base.directory)
     uv_cache_dir = subprocess.run(
         ["uv", "cache", "dir"], capture_output=True, text=True, check=True
     ).stdout.strip()
@@ -59,7 +58,6 @@ def fresh_venv():
             "HOME": home_dir,
             "USERPROFILE": home_dir,
             "UV_CACHE_DIR": uv_cache_dir,
-            "GAMSPY_LICENSE_PATH": license_path,
         }
 
         subprocess.run(
