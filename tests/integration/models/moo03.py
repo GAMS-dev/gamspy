@@ -95,8 +95,7 @@ def build_and_solve_bensolvehedron(p_val=3, m_val=3):
     return pareto_front
 
 
-# Execute the model
-if __name__ == "__main__":
+def main():
     results = build_and_solve_bensolvehedron()
     print("Pareto Front Results:")
     print(results.pareto_points)
@@ -107,3 +106,7 @@ if __name__ == "__main__":
     assert len(points) == 165
     assert np.allclose(points.min(), [-810, -810, -810])
     assert np.allclose(points.max(), [-10, -10, -10])
+
+
+if __name__ == "__main__":
+    main()

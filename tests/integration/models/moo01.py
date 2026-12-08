@@ -71,7 +71,7 @@ def build_and_solve_knapsack(nb_itm=50, nb_dim=2, nb_obj=2):
     return pareto_front
 
 
-if __name__ == "__main__":
+def main():
     results = build_and_solve_knapsack(nb_itm=50, nb_dim=2, nb_obj=2)
     print("Pareto Front Results:")
     print(results.pareto_points)
@@ -87,3 +87,7 @@ if __name__ == "__main__":
     ]
     assert len(results.pareto_points) == len(expected)
     assert np.allclose(results.pareto_points.to_numpy(), expected, rtol=1e-3)
+
+
+if __name__ == "__main__":
+    main()

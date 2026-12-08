@@ -131,7 +131,7 @@ def build_and_solve_power_generation(nb_obj: int = 2):
     return pareto_front
 
 
-if __name__ == "__main__":
+def main():
     # Test with 2 objectives
     print("--- Solving with 2 Objectives ---")
     results_2 = build_and_solve_power_generation(nb_obj=2)
@@ -163,3 +163,7 @@ if __name__ == "__main__":
     assert len(points_3) == 40
     assert np.allclose(points_3.min(), [2112000, 20340, 20000], rtol=1e-3)
     assert np.allclose(points_3.max(), [4470000, 87840, 81000], rtol=1e-3)
+
+
+if __name__ == "__main__":
+    main()

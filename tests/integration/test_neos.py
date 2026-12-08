@@ -481,7 +481,7 @@ def test_solver_options(transport, tmp_path, set_options):
     )
 
     with open(log_path) as file:
-        assert ">>  aggfill 11" in file.read()
+        assert "--- Setting 'aggfill': 11" in file.read()
 
     transport.solve(
         solver="cplex",
@@ -492,7 +492,7 @@ def test_solver_options(transport, tmp_path, set_options):
     )
 
     with open(log_path) as file:
-        assert file.read().count(">>  aggfill 11") == 2
+        assert file.read().count("--- Setting 'aggfill': 11") == 2
 
     # Read solver options from an existing file
     log_path2 = str(tmp_path / "neos2.log")
@@ -515,7 +515,7 @@ def test_solver_options(transport, tmp_path, set_options):
 
     with open(log_path2) as file:
         content = file.read()
-        assert ">>  aggfill 55" in content
+        assert "--- Setting 'aggfill': 55" in content
         assert "stale log" not in content
 
 
