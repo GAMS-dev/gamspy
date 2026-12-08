@@ -801,6 +801,7 @@ def test_indexed_objective_raises():
         Objective(2 * v, Sense.MAX, name="indexed")
 
 
+@pytest.mark.requires_solvers("xpress")
 @pytest.mark.parametrize("fallback_solver", ["xpress", ["xpress"], {"xpress": None}])
 def test_fallback_solver_runs_with_defaults(fallback_solver):
     """The primary solver's options are not passed to the fallback solver:
@@ -816,6 +817,7 @@ def test_fallback_solver_runs_with_defaults(fallback_solver):
     _approx_df(result, ["x", "y"], [(10, 0), (0, 10)], index=["x", "y"])
 
 
+@pytest.mark.requires_solvers("xpress")
 def test_fallback_solver_options_per_solver():
     """Options given per fallback solver reach that solver: an iteration
     limit of 0 makes XPRESS fail as well."""

@@ -446,6 +446,7 @@ def test_grid_too_small_raises():
         )
 
 
+@pytest.mark.requires_solvers("xpress")
 def test_infeasible_payoff_raises(caplog):
     """moo1.949 lines 495-497: infeasible model, fallback_solver exhausted."""
     moo = _build_simple_moo_model(infeasible=True)

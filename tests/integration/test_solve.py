@@ -1585,6 +1585,7 @@ def test_solver_options(transport, set_options):
             assert ">>  rtmaxv 1.e12" in content
 
 
+@pytest.mark.requires_solvers("minos")
 def test_solver_from_options():
     m = Container(options=Options(lp="conopt"))
     x = Variable(m, "x")
@@ -2236,7 +2237,7 @@ def test_emp(set_options):
         _ = Model(m, name="nash", equations=[defobj, cons], problem="emp")
 
 
-@pytest.mark.requires_solvers("reshop")
+@pytest.mark.requires_solvers("reshop", "minos")
 def test_subsolver_options(transport, tmp_path, set_options):
     m = transport.container
     t = Set(m, name="m", records=[0, 1])
