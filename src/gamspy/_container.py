@@ -1821,9 +1821,9 @@ class Container:
 
                 if any(
                     isinstance(domobj, AnyContainerDomainSymbol)
-                    for domobj in symobj.domain  # ty: ignore[missing-attribute]
+                    for domobj in symobj.domain
                 ):
-                    link_domains.append((gamspy_name, symobj.domain_names))  # ty: ignore[missing-attribute]
+                    link_domains.append((gamspy_name, symobj.domain_names))
 
                 if isinstance(symobj, gt.Set):
                     symbol = gp.Set._constructor_bypass(
