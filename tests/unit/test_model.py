@@ -1607,6 +1607,17 @@ def test_model_instance_mcp():
     }
 
 
+def test_model_instance_names():
+    m = gp.Container()
+    x = gp.Variable(m, "x")
+    e = gp.Equation(m, "e", definition=x <= 3)
+    model = gp.Model(m, "mod", equations=[e], problem="LP", sense="max", objective=x)
+
+    instance = model.getModelInstance(gp.Options(lp="conopt"))
+    assert instance.equations["name"].tolist() == ["e"]
+    assert instance.variables["name"].tolist() == ["x"]
+
+
 def test_model_instance_indicators():
     m = gp.Container()
     i = gp.Set(m, "i", records=["i1", "i2"])
