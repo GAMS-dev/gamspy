@@ -927,7 +927,7 @@ def test_https_proxy(proxy_server):
     assert proxy_handler.handled_connect_requests[0] == "license.gams.com:443"
 
 
-def test_mps2gms_default_behavior(tmp_path):
+def test_mps2gms_default_behavior(tmp_path, fresh_venv):
     lp_content = """\\ Problem name     : sos1a
 Maximize
  Obj: +0.9 s1 +1 s2 +1.1 s3 + [ x1 * x2 ] / 2
@@ -956,10 +956,11 @@ End"""
 
     # Run the command with only the input file
     process = subprocess.run(
-        [sys.executable, "-Bm", "gamspy", "mps2gms", lp_path],
+        [fresh_venv.python, "-Bm", "gamspy", "mps2gms", lp_path],
         capture_output=True,
         text=True,
         encoding="utf-8",
+        env=fresh_venv.env,
     )
 
     assert process.returncode == 0, process.stderr
@@ -969,7 +970,7 @@ End"""
     assert not (tmp_path / "default_test.gms").exists()
 
 
-def test_mps2gms(tmp_path):
+def test_mps2gms(tmp_path, fresh_venv):
     lp_content = r"""\ Problem name     : sos1a
 Maximize
  Obj: +0.9 s1 +1 s2 +1.1 s3 + [ x1 * x2 ] / 2
@@ -1008,7 +1009,7 @@ sos1_1"""
     # test /dev/null
     process = subprocess.run(
         [
-            sys.executable,
+            fresh_venv.python,
             "-Bm",
             "gamspy",
             "mps2gms",
@@ -1025,6 +1026,7 @@ sos1_1"""
         capture_output=True,
         text=True,
         encoding="utf-8",
+        env=fresh_venv.env,
     )
     assert process.returncode == 0, process.stderr
     assert not (tmp_path / "sos1a.gdx").exists()
@@ -1032,7 +1034,7 @@ sos1_1"""
 
     process = subprocess.run(
         [
-            sys.executable,
+            fresh_venv.python,
             "-Bm",
             "gamspy",
             "mps2gms",
@@ -1049,6 +1051,7 @@ sos1_1"""
         capture_output=True,
         text=True,
         encoding="utf-8",
+        env=fresh_venv.env,
     )
 
     assert process.returncode == 0, process.stderr
@@ -1056,7 +1059,11 @@ sos1_1"""
     assert os.path.exists(out_py)
 
     process = subprocess.run(
-        [sys.executable, out_py], capture_output=True, text=True, encoding="utf-8"
+        [fresh_venv.python, out_py],
+        capture_output=True,
+        text=True,
+        encoding="utf-8",
+        env=fresh_venv.env,
     )
     assert process.returncode == 0, process.stderr
 
@@ -1064,7 +1071,7 @@ sos1_1"""
     out_gdx2 = str(tmp_path / "sos2a.gdx")
     process = subprocess.run(
         [
-            sys.executable,
+            fresh_venv.python,
             "-Bm",
             "gamspy",
             "mps2gms",
@@ -1083,6 +1090,7 @@ sos1_1"""
         capture_output=True,
         text=True,
         encoding="utf-8",
+        env=fresh_venv.env,
     )
     assert process.returncode == 0, process.stderr
     assert os.path.exists(out_gdx2)
