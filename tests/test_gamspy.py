@@ -18,7 +18,7 @@ from gamspy.exceptions import GamspyException, ValidationError
 
 @pytest.mark.unit
 def test_version():
-    assert gp.__version__ == "1.30.2"
+    assert gp.__version__ == "1.31.0"
 
 
 @pytest.mark.unit

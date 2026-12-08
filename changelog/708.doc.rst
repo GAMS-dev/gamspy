@@ -1,1 +1,0 @@
-Publish llms.txt and llms-full.txt with the documentation so that LLMs and coding agents can find and read the GAMSPy docs better.

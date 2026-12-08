@@ -1,1 +1,0 @@
-Validate the values given to gp.set_options and the GAMSPY_<option_name> environment variables with Pydantic.

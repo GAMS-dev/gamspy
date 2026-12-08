@@ -1,1 +1,0 @@
-Add ``--json`` to ``gamspy --version``, ``gamspy list solvers``, ``gamspy show license``, ``gamspy show base``, ``gamspy gdx dump`` and ``gamspy gdx diff`` to print machine-readable JSON.

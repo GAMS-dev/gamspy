@@ -1,1 +1,0 @@
-Raise the floor for typer version to 0.28.0.

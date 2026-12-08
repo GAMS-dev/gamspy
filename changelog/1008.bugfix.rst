@@ -1,1 +1,0 @@
-Fix gp.deserialize failing for a model with sense="FEASIBILITY" that was not solved before serialization.

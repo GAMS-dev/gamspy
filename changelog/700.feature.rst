@@ -1,1 +1,0 @@
-Add multi-objective optimization with ``MultiObjectiveModel``, supporting the lexicographic payoff table, a standalone Lexicographic method, AUGMECON2 (augmented epsilon-constraint), Random Weighting and Sandwiching methods. See the new Multi-Objective Optimization user guide page.

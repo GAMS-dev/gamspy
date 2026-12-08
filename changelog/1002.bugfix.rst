@@ -1,1 +1,0 @@
-Fix creating a symbol again under its existing name without records clearing its records on the Python side while GAMS kept them.
