@@ -26,6 +26,7 @@ Improved documentation
 Dependencies
 ------------
 - #1007: Raise the floor for typer version to 0.28.0.
+- #1010: Upgrade the minimum version of gamspy_base and gamsapi to 55.1.0.
 
 Miscellaneous internal changes
 ------------------------------
