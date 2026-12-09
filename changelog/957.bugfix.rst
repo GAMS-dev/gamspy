@@ -1,0 +1,2 @@
+Fix ``SDDP.policy()`` clearing variable bounds in the trained model by solving
+each query on an independent copy of the model.

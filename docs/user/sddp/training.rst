@@ -123,8 +123,8 @@ after training and reports an estimated gap:
 
 .. code-block:: text
 
-     Policy cost          :    1.210000E+2 ±  3.626809E+1   (500 MC paths, 95% CI)
-     Optimality gap       :        7.1862 %
+     Policy cost          :    6.900000E+1 ±  2.446388E+1   (500 MC paths, 95% CI)
+     Optimality gap       :        0.0000 %
 
 The true optimum sits between two computed values: the lower bound underneath
 it and the expected cost of any feasible policy above it. The distance between
