@@ -5,7 +5,7 @@ import pytest
 
 from gamspy import Equation, Parameter, Set, Sum, Variable
 from gamspy.exceptions import ValidationError
-from gamspy.formulations.sddp import SDDP
+from gamspy.formulations.sddp import SDDP, LastCuts
 
 
 @pytest.mark.requires_license
@@ -65,6 +65,32 @@ def test_state_propagation(container):
     assert np.allclose(costs["a"] + levels["a"], 11)
     assert np.allclose(costs["b"] + levels["b"], 10 + levels["a"])
     assert np.allclose(costs["c"] + levels["c"], 10 + levels["b"])
+
+
+@pytest.mark.unit
+@pytest.mark.requires_license
+def test_clearlake_zero_noise(clearlake):
+    c = clearlake
+    scen_data = c.scenarios.copy()
+    scen_data[:2, 1] = 0  # Zero normal precipitation in January and February
+
+    c.sddp.add_state(variable=c.lev, initial_state=100)
+    c.sddp.set_noise(
+        parameter=c.precip,
+        scenario_data=scen_data,
+        probabilities=c.probabilities,
+    )
+    c.sddp.build(stage_cost=c.cost)
+    result = c.sddp.train(n_iter=6, cut_selection=LastCuts(keep_iter=5))
+
+    # Reference values were taken from the GAMS model
+    assert np.isclose(result.lower_bound, 66.40625, rtol=0, atol=1e-6)
+
+    sim = c.sddp.simulate(n_paths=12, seed=0, report=[c.lev, c.rel, c.flood, c.imp])
+    levels = sim.variables["L"]
+    incoming = levels.shift(1, axis=1, fill_value=100)
+    outgoing = levels + sim.variables["R"] + sim.variables["F"] - sim.variables["Z"]
+    assert np.allclose(incoming + sim.noise, outgoing, rtol=0, atol=1e-6)
 
 
 @pytest.mark.requires_license

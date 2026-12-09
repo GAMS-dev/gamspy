@@ -1323,9 +1323,10 @@ class SDDP:
             )
             state_var.initial_stage_state_level[scenario_set, time_set] = 0
 
-        self._initial_stage_noise[scenario_set] = self._stage_scenario_noise[
-            initial_stage_label, scenario_set
-        ]
+        self._initial_stage_noise[scenario_set] = (
+            self._stage_scenario_noise[initial_stage_label, scenario_set]
+            + gp.SpecialValues.EPS
+        )
         self._initial_stage_approx_cost[scenario_set] = 0
         self._initial_stage_cost[scenario_set] = 0
 
@@ -1671,9 +1672,10 @@ class SDDP:
                         ] = state_var.trial_values[trial_set, time_alias]
 
                     # Scatter: inject inflow scenario for this stage (same for all i)
-                    backward_noise[trial_set, scenario_set] = stage_scenario_noise[
-                        backward_stage_alias, scenario_set
-                    ]
+                    backward_noise[trial_set, scenario_set] = (
+                        stage_scenario_noise[backward_stage_alias, scenario_set]
+                        + gp.SpecialValues.EPS
+                    )
 
                     # GUSS solve: (n_trials x n_scenarios) LPs in one batch
                     backward_stat_rep[...] = 0
@@ -1800,9 +1802,10 @@ class SDDP:
                     state_var.initial_stage_state_level[scenario_set, time_set] = 0
 
                 # Scatter: precip per scenario (shared)
-                initial_stage_noise[scenario_set] = stage_scenario_noise[
-                    stage_labels[0], scenario_set
-                ]
+                initial_stage_noise[scenario_set] = (
+                    stage_scenario_noise[stage_labels[0], scenario_set]
+                    + gp.SpecialValues.EPS
+                )
                 initial_stage_approx_cost[scenario_set] = 0
                 initial_stage_cost[scenario_set] = 0
 
@@ -1887,7 +1890,10 @@ class SDDP:
                     forward_noise[trial_set, scenario_set] = 0
                     forward_noise[trial_set, scenario_set].where[
                         forward_scenario_set[trial_set, scenario_set]
-                    ] = stage_scenario_noise[forward_stage_alias, scenario_set]
+                    ] = (
+                        stage_scenario_noise[forward_stage_alias, scenario_set]
+                        + gp.SpecialValues.EPS
+                    )
 
                     # Per state: restore bounds, fix x_s[prev_last] at the forward
                     # state, reset its level extract.
@@ -2560,7 +2566,7 @@ class SDDP:
             sim_noise[sim_paths, scenario_set] = 0
             sim_noise[sim_paths, scenario_set].where[
                 sim_active[sim_paths, scenario_set]
-            ] = stage_scenario_noise[stage_label, scenario_set]
+            ] = stage_scenario_noise[stage_label, scenario_set] + gp.SpecialValues.EPS
 
             # Per state: restore bounds and fix the incoming state.
             for state_var in self._states:
