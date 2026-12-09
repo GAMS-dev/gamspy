@@ -158,8 +158,8 @@ iteration and a summary:
      Stop reason          :      converged
      Total time           :           3.88 s
      --------------------------------------------------------------------
-     Policy cost          :    1.210000E+2 ±  3.626809E+1   (500 MC paths, 95% CI)
-     Optimality gap       :        7.1862 %
+     Policy cost          :    6.900000E+1 ±  2.446388E+1   (500 MC paths, 95% CI)
+     Optimality gap       :        0.0000 %
    ========================================================================
 
 The ``bound`` column is the **lower bound**: a rigorous under-estimate of the
@@ -168,6 +168,10 @@ climbs from 11.72 and settles at 70.3125, where the plateau rule stops
 training after 6 of the 20 allowed iterations. The ``sim cost`` column is a small-sample (``n_trials``)
 diagnostic of the forward paths, *not* a bound; it is noisy and can even be
 zero, which is why training watches the bound, not this column.
+
+The policy-cost estimate uses a finite Monte Carlo sample, so its mean can be
+below the lower bound. The displayed gap is clipped to zero in that case;
+see :doc:`training` for its interpretation.
 
 The result object carries the same numbers:
 
@@ -193,8 +197,13 @@ reservoir came in at level 150, and this month's inflow turned out to be a large
 
 With a high level and a large inflow the reservoir would overflow, so the policy
 releases the maximum 200, spills the excess 50 in a controlled flood, imports
-nothing, and ends the month at the 250 cap. The expected cost from ``mar`` to
-the end of the season under this situation is 875.0.
+nothing, and ends the month at the 250 cap. The approximate cost-to-go from
+``mar`` to the end of the season under this situation is 875.0.
+
+The query runs on an independent model and returns its solution through
+``PolicyResult``, preserving the trained model's bounds, data and existing
+solution records for later queries, simulations and other operations
+(see :doc:`policy_and_simulation`).
 
 Simulating the policy
 =====================
@@ -210,17 +219,17 @@ realised cost distribution.
 .. code-block:: text
 
    n_paths    1000.000000
-   mean        140.000000
-   std         438.283119
+   mean         55.500000
+   std         234.999947
    p5            0.000000
    p50           0.000000
-   p95        1500.000000
+   p95         500.000000
    max        2500.000000
    Name: total_cost, dtype: float64
 
 The distribution is strongly skewed: on most paths the policy keeps the cost at
 zero (the median is 0), but a minority of high-inflow paths force expensive
-flooding, lifting the mean to 140 and the 95th percentile to 1500. Shaping that
+flooding, lifting the mean to 55.5 and the 95th percentile to 500. Shaping that
 tail, rather than just the average, is what risk-averse training addresses.
 
 Saving and reloading

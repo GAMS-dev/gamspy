@@ -2,9 +2,11 @@ from __future__ import annotations
 
 import re
 import signal
+import tempfile
 import threading
 import time
 import warnings
+from pathlib import Path
 from typing import TYPE_CHECKING, cast
 
 import numpy as np
@@ -23,7 +25,6 @@ from gamspy.formulations.sddp.state import StateVar
 
 if TYPE_CHECKING:
     from collections.abc import Sequence
-    from pathlib import Path
     from types import FrameType
 
     from gamspy._algebra.expression import Expression
@@ -2678,6 +2679,49 @@ class SDDP:
         return sim_result
 
     # policy point query
+    def _copy_policy_model(self) -> gp.Model:
+        origin_model = self._gp_model
+        obj = self._approx_cost
+        if origin_model is None or obj is None:
+            raise ValidationError("Call build() before copying the policy model.")
+
+        source = self.container
+
+        with tempfile.TemporaryDirectory() as directory:
+            checkpoint = str(Path(directory) / "policy.g00")
+            with source._options._temporary_extra_options({"save": checkpoint}):
+                source._synch_with_gams()
+
+            container = gp.Container(
+                load_from=checkpoint,
+                system_directory=source.system_directory,
+                options=source._options.model_copy(
+                    deep=True, update={"license": source._license_path}
+                ),
+                output=source.output,
+            )
+
+        try:
+            equations = []
+            for equation in origin_model.equations:
+                copied = cast("gp.Equation", container[equation.name])
+                copied._deserialize(equation._serialize())
+                equations.append(copied)
+
+            model = gp.Model(
+                container,
+                origin_model.name,
+                equations=equations,
+                problem=origin_model.problem,
+                sense=origin_model.sense,
+                objective=cast("gp.Variable", container[obj.name]),
+            )
+            model._default_solver = origin_model._default_solver
+            return model
+        except Exception:
+            container.close()
+            raise
+
     def policy(
         self,
         stage: str,
@@ -2714,16 +2758,18 @@ class SDDP:
             several), ``noise``, ``approx_cost_to_go`` and ``decisions``
             (``{var_name: level}``).
         """
-        if not self._built:
+        # 1. Check model setup, stage validity and available training cuts
+        noise_config = self._noise
+        active_iters = self._active_cut_iteration_set
+        approx_cost = self._approx_cost
+        if (
+            not self._built
+            or noise_config is None
+            or active_iters is None
+            or self._gp_model is None
+            or approx_cost is None
+        ):
             raise ValidationError("Call build() and train() before policy()")
-
-        # build() invariants: narrow Optional fields for the type checker.
-        assert self._noise is not None
-        assert self._active_cut_iteration_set is not None
-        assert self._gp_model is not None
-        assert self._approx_cost is not None
-
-        model = self._gp_model
 
         if stage not in self._stage_labels:
             raise ValidationError(
@@ -2731,10 +2777,7 @@ class SDDP:
                 f"expected one of {self._stage_labels}"
             )
 
-        if (
-            self._active_cut_iteration_set.records is None
-            or len(self._active_cut_iteration_set.records) == 0
-        ):
+        if active_iters.records is None or len(active_iters.records) == 0:
             warnings.warn(
                 "policy() called before train(); no cuts exist yet, so the "
                 "future-cost approximation is absent and the returned decision "
@@ -2743,8 +2786,9 @@ class SDDP:
                 stacklevel=2,
             )
 
-        noise_config = self._noise
+        # 2. Prepare query inputs and stage boundaries
         state_values = self._resolve_state(state)
+        noise_val = float(noise)
 
         resolved = self._resolve_report(report)
         for variable in resolved:
@@ -2755,29 +2799,43 @@ class SDDP:
                     f"domain={variable.domain}"
                 )
 
-        active_stage_set = self._active_stage_set
-        stage_set = self._stage_set
-        time_set = self._time_set
         previous_stage_end_time = self._previous_stage_end_time[stage]
         stage_end_time = self._stage_end_time[stage]
 
-        # Activate only this stage
-        active_stage_set[stage_set] = False
-        active_stage_set[stage] = True
-
-        # Restore user bounds, then fix each state at its incoming value.
-        self._restore_user_bounds()
-        for state_var in self._states:
-            state_var.restore_bounds(time_set)
-            state_var.variable.fx[previous_stage_end_time] = max(
-                state_values[state_var.variable.name], self._EPS
-            )
-
-        # Inject the realised noise
-        noise_config.parameter[...] = float(noise)
-
-        # Single plain solve
+        # 3. Create an independent query model to protect the original model
+        # Starting a GAMS engine replaces the main thread's SIGINT handler.
+        on_main_thread = threading.current_thread() is threading.main_thread()
+        previous_sigint = signal.getsignal(signal.SIGINT) if on_main_thread else None
+        container: gp.Container | None = None
         try:
+            model = self._copy_policy_model()
+            container = model.container
+            active_stage_set = cast("gp.Set", container[self._active_stage_set.name])
+            stage_set = cast("gp.Set", container[self._stage_set.name])
+            time_set = cast("gp.Set", container[self._time_set.name])
+
+            # Activate only this stage
+            active_stage_set[stage_set] = False
+            active_stage_set[stage] = True
+
+            # 4. Restore state bounds, fix incoming states and assign noise
+            for state_var in self._states:
+                if state_var.orig_lo_param is None or state_var.orig_up_param is None:
+                    raise ValidationError(
+                        f"Original bounds are unavailable for state '{state_var.name}'."
+                    )
+                variable = cast("gp.Variable", container[state_var.name])
+                lower = cast("gp.Parameter", container[state_var.orig_lo_param.name])
+                upper = cast("gp.Parameter", container[state_var.orig_up_param.name])
+                variable.lo[time_set] = lower[time_set]
+                variable.up[time_set] = upper[time_set]
+                variable.fx[previous_stage_end_time] = max(
+                    state_values[state_var.name], self._EPS
+                )
+            noise_param = cast("gp.Parameter", container[noise_config.parameter.name])
+            noise_param[...] = noise_val
+
+            # 5. Solve the query and check model and solver statuses
             model.solve(
                 solver=self._solver,
                 solver_options=self._solver_opts,
@@ -2786,33 +2844,36 @@ class SDDP:
             stats = (model.status.value, model.solve_status.value)
             if _solve_failed(*stats):
                 raise _solve_status_error(*stats, f"policy stage '{stage}'")
-        except (GamspyException, ValidationError) as e:
-            self._cleanup_solve_failure(e)
-            raise
 
-        cost_to_go = self._scalar_level(self._approx_cost)
-        decisions = {
-            variable.name: self._extract_decision(variable, stage_end_time)
-            for variable in resolved
-        }
-
-        # Logical cleanup: unfix every state
-        for state_var in self._states:
-            state_var.restore_bounds(time_set)
-
-        incoming: float | dict[str, float] = (
-            state_values[self._states[0].variable.name]
-            if len(self._states) == 1
-            else state_values
-        )
-        result = PolicyResult(
-            stage=stage,
-            incoming_state=incoming,
-            noise=float(noise),
-            approx_cost_to_go=cost_to_go,
-            decisions=decisions,
-        )
-        return result
+            # 6. Extract the solved values and build the policy result
+            cost_to_go = self._scalar_level(
+                cast("gp.Variable", container[approx_cost.name])
+            )
+            decisions = {
+                variable.name: self._extract_decision(
+                    cast("gp.Variable", container[variable.name]), stage_end_time
+                )
+                for variable in resolved
+            }
+            incoming: float | dict[str, float] = (
+                state_values[self._states[0].variable.name]
+                if len(self._states) == 1
+                else state_values
+            )
+            return PolicyResult(
+                stage=stage,
+                incoming_state=incoming,
+                noise=noise_val,
+                approx_cost_to_go=cost_to_go,
+                decisions=decisions,
+            )
+        finally:
+            try:
+                if container is not None:
+                    container.close()
+            finally:
+                if on_main_thread and previous_sigint is not None:
+                    signal.signal(signal.SIGINT, previous_sigint)
 
     @staticmethod
     def _scalar_level(var: gp.Variable) -> float:

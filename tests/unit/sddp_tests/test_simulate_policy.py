@@ -92,3 +92,39 @@ def test_policy_multiple_calls_respect_bounds(clearlake_trained):
     assert p2.decisions["R"] <= 200.0 + 1e-6
     assert np.isclose(p2.decisions["R"], 200.0, atol=1e-3)
     assert np.isclose(p2.decisions["F"], 130.0, atol=1e-3)
+
+
+@pytest.mark.unit
+@pytest.mark.requires_license
+def test_policy_preserves_simulation_bounds(container):
+    t = Set(container, name="t", records=["a", "b"])
+    model = SDDP(container, stage_set=t, n_trials=2, verbose=False)
+    noise = Parameter(container, name="noise")
+    state = Variable(container, name="state", domain=t, type="positive")
+    release = Variable(container, name="release", domain=t, type="positive")
+    spill = Variable(container, name="spill", domain=t, type="positive")
+    cost = Variable(container, name="cost")
+
+    state.lo[t] = 1
+    state.up[t] = 5
+    release.up[t] = 2
+
+    balance = Equation(container, name="balance", domain=t)
+    balance[t].where[model.active_stage[t]] = (
+        state[t] - state[t.lag(1, "circular")] + release[t] + spill[t] == noise
+    )
+    objective = Equation(container, name="objective")
+    objective[...] = cost == Sum(model.active_stage[t], spill[t])
+
+    model.add_state(variable=state, initial_state=1)
+    model.set_noise(parameter=noise, scenario_data=np.full((2, 1), 10.0))
+    model.build(stage_cost=cost)
+    model.train(n_iter=1)
+
+    report = [state, release, spill]
+    before = model.simulate(n_paths=2, report=report, seed=0)
+    model.policy(stage="b", state=1, noise=10)
+    after = model.simulate(n_paths=2, report=report, seed=0)
+
+    assert np.allclose(before.total_cost, 12)
+    assert np.allclose(before.total_cost, after.total_cost)
