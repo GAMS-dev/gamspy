@@ -1,0 +1,2 @@
+Preserve exact-zero noise realizations in SDDP scenario updates during training and
+simulation.
