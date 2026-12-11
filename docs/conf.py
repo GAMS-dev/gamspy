@@ -169,6 +169,8 @@ llms_txt_summary = (
 )
 llms_txt_details = f"""- Install with `pip install gamspy`, import with `import gamspy as gp`.
 - This is the documentation of GAMSPy {version}.
+- Condition an equation's domain on the left-hand side:
+  `eq[i].where[cond] = lhs <= rhs`.
 - Condition an operation over several indices with
   `gp.Sum(gp.Domain(i, j).where[cond], expr)`; a tuple such as `(i, j)` has no `where`.
 - The text of the guides and the CLI reference is in

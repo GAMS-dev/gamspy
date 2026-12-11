@@ -572,7 +572,7 @@ class Model(metaclass=ModelConstructor):
             and self._objective_variable.type.lower() != "free"
         ):
             raise ValidationError(
-                f"Objective variable `{self._objective_variable}` must be a free variable"
+                f'Objective variable `{self._objective_variable}` must be a free variable. Declare it with type="free".'
             )
 
         if limited_variables is not None and not isinstance(
