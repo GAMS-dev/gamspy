@@ -2052,3 +2052,8 @@ def test_feasibility_relaxation_validation():
     mcp = Model(m, problem="MCP", matches={e: x})
     with pytest.raises(ValidationError, match="matches"):
         mcp.feasibilityRelaxation()
+
+
+def test_model_status_optimal_alias():
+    assert gp.ModelStatus.Optimal is gp.ModelStatus.OptimalGlobal
+    assert gp.ModelStatus(1).name == "OptimalGlobal"
