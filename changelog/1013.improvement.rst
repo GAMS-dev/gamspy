@@ -1,0 +1,1 @@
+Add ModelStatus.Optimal as an alias of ModelStatus.OptimalGlobal.

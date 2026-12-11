@@ -186,6 +186,9 @@ class ModelStatus(Enum):
     OptimalGlobal = 1
     """The solution is optimal, that is, it is feasible (within tolerances) and it has been proven that no other feasible solution with better objective value exists."""
 
+    Optimal = 1  # noqa: PIE796
+    """Alias of :attr:`OptimalGlobal`."""
+
     OptimalLocal = 2
     """A local optimum for an NLP has been found. That is, a solution that is feasible (within tolerances) and it has been proven that there exists a neighborhood of this solution in which no other feasible solution with better objective value exists."""
 
