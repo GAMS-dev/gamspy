@@ -297,9 +297,9 @@ and likewise for the negated form: ::
     ``i.sameAs(j)`` to compare two set elements.
 
 .. note::
-    While a GAMSPy ``Set`` has the method ``where`` (e.g. ``i.where(...)``), a tuple of sets, e.g.
+    While a GAMSPy ``Set`` has the method ``where`` (e.g. ``i.where[...]``), a tuple of sets, e.g.
     ``(i, j)`` does not have the ``where`` method. In this case a new ``Domain`` object needs to be
-    created from the tuple that features the ``where`` method: ``Domain(i, j).where(...)``. This construct
+    created from the tuple that features the ``where`` method: ``Domain(i, j).where[...]``. This construct
     is required for multi-dimensional indexes in index operators like ``Sum``, ``Product``, etc.
 
 The operators :ref:`card_ord` are frequently used to single out the first or last element of 
@@ -525,7 +525,7 @@ formulation: ::
 .. note::
     Similar to set tuples ``(i, j)`` and object ``Domain(i ,j)``, one needs to turn a Python
     number literal, e.g. ``7``, via the ``Number`` class into an object that supports the
-    ``where`` method: ``Number(7).where(...)``.
+    ``where`` method: ``Number(7).where[...]``.
 
 The use of this feature is more apparent in instances when an ``else`` condition needs to 
 be made explicit. Consider the next example. The set ``i`` is the set of ``plants``, and we 
