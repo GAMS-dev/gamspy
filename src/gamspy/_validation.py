@@ -94,7 +94,6 @@ RESERVED_WORDS = (
     "free",
     "function",
     "functions",
-    "gdxLoad",
     "if",
     "inf",
     "integer",
@@ -522,8 +521,8 @@ def validate_name(word: str) -> str:
 
     if word.lower() in RESERVED_WORDS:
         raise ValidationError(
-            "Name cannot be one of the reserved words. List of reserved"
-            f" words: {RESERVED_WORDS}"
+            f"`{word}` is a reserved word in GAMS and cannot be used as a name."
+            f" Choose another name, e.g. `{word}_1`."
         )
 
     if not re.match(NAME_MATCH_REGEX, word):
