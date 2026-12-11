@@ -44,7 +44,13 @@ from gamspy._model import Problem, Sense
 from gamspy._options import write_solver_options
 from gamspy._symbols.base import BaseSymbol
 from gamspy._workspace import Workspace
-from gamspy.exceptions import DomainViolationError, GamspyException, ValidationError
+from gamspy.exceptions import (
+    MAX_SHOWN_RECORDS,
+    DomainViolationError,
+    GamspyException,
+    ValidationError,
+    _format_records,
+)
 
 if TYPE_CHECKING:
     from collections.abc import Callable, Generator, Iterator, Sequence
@@ -1638,8 +1644,23 @@ class Container:
             symbol._previous_records = None
 
         self._synch_with_gams()
+        summary = [
+            f"Records of `{name}` outside its domain "
+            f"{self[name].domain_names}: "
+            + _format_records(
+                list(
+                    records.iloc[:MAX_SHOWN_RECORDS, : self[name].dimension].itertuples(
+                        False, None
+                    )
+                ),
+                len(records),
+            )
+            for name, records in violations.items()
+        ]
         raise DomainViolationError(
-            str(exception), exception.return_code, violations
+            "\n".join([*summary, "", str(exception)]),
+            exception.return_code,
+            violations,
         ) from exception
 
     def _generate_gams_string(self, gdx_in: str, symbol_names: list[str]) -> str:

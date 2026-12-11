@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import os
+import re
 from typing import TYPE_CHECKING
 
 if TYPE_CHECKING:
@@ -146,6 +147,34 @@ class DomainViolationError(GamspyException):
 
 CHUNK_SIZE = 8
 FRAME = "=" * 13
+LISTING_TRAILER = ("COMPILATION TIME", "EXECUTION TIME", "USER:", "**** FILE SUMMARY")
+TRAILER_STAR_LINES = ("**** FILE SUMMARY", "**** USER ERROR(S) ENCOUNTERED")
+PAGE_HEADER = re.compile(r"\f?GAMS .* Page \d+\s*$")
+MAX_SHOWN_RECORDS = 5
+
+
+def _format_records(keys: list[tuple[str, ...]], total: int) -> str:
+    shown = ", ".join(
+        repr(key[0]) if len(key) == 1 else repr(key) for key in keys[:MAX_SHOWN_RECORDS]
+    )
+    hidden = total - min(len(keys), MAX_SHOWN_RECORDS)
+    return f"{shown}, and {hidden} more" if hidden > 0 else shown
+
+
+def _drop_listing_trailer(lines: list[str]) -> list[str]:
+    last_error = max(
+        (
+            n
+            for n, line in enumerate(lines)
+            if "****" in line and not line.startswith(TRAILER_STAR_LINES)
+        ),
+        default=0,
+    )
+    for n in range(last_error + 1, len(lines)):
+        if lines[n].startswith(LISTING_TRAILER) or PAGE_HEADER.match(lines[n]):
+            return lines[:n]
+
+    return lines
 
 
 def _parse_errors(lines: list[str], index: int) -> str:
@@ -162,6 +191,7 @@ def _parse_errors(lines: list[str], index: int) -> str:
     except IndexError:
         ...
 
+    error_lines = _drop_listing_trailer(error_lines)
     error_message = f"\n\n{FRAME}\nError Summary\n{FRAME}\n{''.join(error_lines)}"
 
     return error_message.rstrip()

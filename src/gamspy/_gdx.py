@@ -24,7 +24,7 @@ from gamspy._internals import (
 )
 from gamspy._special_values import SpecialValues
 from gamspy._symbols.base import BaseSymbol
-from gamspy.exceptions import GdxException, ValidationError
+from gamspy.exceptions import GdxException, ValidationError, _format_records
 
 if TYPE_CHECKING:
     from collections.abc import Callable, Generator, Iterable
@@ -616,12 +616,37 @@ def _write_symbols_to_gdx(
                 power_write_category(container, gdx_handle, symobj, subtype)
 
         if gdx.gdxDataErrorCount(gdx_handle) != 0:
-            raise GdxException(
-                f"Encountered data errors with symbol `{symname}`. "
-                "Possible causes are from duplicate records and/or domain violations"
-            )
+            raise GdxException(_data_error_message(gdx_handle, symobj))
 
         symobj._should_unload_to_gams = False
+
+
+def _data_error_message(gdx_handle: object, symobj: SymbolWithRecordsType) -> str:
+    total = gdx.gdxDataErrorCount(gdx_handle)
+    duplicates: list[tuple[str, ...]] = []
+    violations: list[tuple[str, ...]] = []
+    for record in range(1, total + 1):
+        found, keys, _ = gdx.gdxDataErrorRecordX(gdx_handle, record)
+        if not found:
+            break
+
+        # GDX negates the label numbers that are outside the domain.
+        labels = tuple(gdx.gdxUMUelGet(gdx_handle, abs(key))[1] for key in keys)
+        (violations if any(key < 0 for key in keys) else duplicates).append(labels)
+
+    # The total covers both kinds, so "and N more" is only right for one kind.
+    listed_total = 0 if duplicates and violations else total
+    message = f"Could not write the records of `{symobj.name}`: {total} data error"
+    message += "s" if total != 1 else ""
+    if duplicates:
+        message += f". Duplicate records: {_format_records(duplicates, listed_total)}"
+    if violations:
+        message += (
+            f". Records outside the domain {symobj.domain_names}: "
+            f"{_format_records(violations, listed_total)}"
+        )
+
+    return message + "."
 
 
 def write(

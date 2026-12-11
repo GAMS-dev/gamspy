@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import pytest
 
+import gamspy as gp
 from gamspy.exceptions import (
     EngineClientException,
     EngineException,
@@ -103,3 +104,23 @@ def test_catching_the_base_class_handles_unrelated_errors_normally():
             raise RuntimeError("not ours")
         except GamspyBaseException:  # pragma: no cover - must not catch
             pytest.fail("GamspyBaseException caught a non-GAMSPy error")
+
+
+@pytest.mark.parametrize(
+    ("code", "last_line"),
+    [
+        ("x = 1;", "**** 1 ERROR(S)   0 WARNING(S)"),
+        ("abort 'boom';", "**** Exec Error at line 4: Execution halted: abort 'boom'"),
+        (
+            "variable y; equation f; f.. y =g= 1; y.up = 1; model m /f.y/;"
+            "solve m using mcp;",
+            "**** Upper Bound and =G= illegal\n     y",
+        ),
+    ],
+)
+def test_error_summary_ends_at_the_errors(code, last_line):
+    c = gp.Container()
+    with pytest.raises(GamspyException) as err:
+        c.addGamsCode(code)
+
+    assert str(err.value).endswith(f"\n{last_line}")

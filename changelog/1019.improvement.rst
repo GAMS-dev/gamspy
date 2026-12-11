@@ -1,0 +1,1 @@
+Error messages for duplicate records and domain violations now list the offending records, and GAMS error summaries no longer include the listing trailer.
