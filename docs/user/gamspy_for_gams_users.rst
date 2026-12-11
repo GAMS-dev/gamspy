@@ -57,7 +57,9 @@ symbol below:
 Translating Operations: Sum/Product/Smin/Smax
 ---------------------------------------------
 
-Frequently used GAMS operations which accept an index list and an expression can be translated as follows:
+Frequently used GAMS operations which accept an index list and an expression can be translated as follows.
+A condition on a single set is written as ``i.where[...]``. A condition on several sets needs
+:class:`Domain <gamspy.Domain>`, since a Python tuple such as ``(i, j)`` has no ``where``:
 
 .. tab-set::
     :sync-group: language
@@ -77,6 +79,11 @@ Frequently used GAMS operations which accept an index list and an expression can
             eq = gp.Equation(m, name="eq")
             eq[...] = gp.Sum(i, a[i]) <= z
 
+            j = gp.Set(m, 'j', records=['j1','j2'])
+            c = gp.Parameter(m, 'c', domain=[i, j], records=[['i1','j1','3'], ['i2','j2','4']])
+            eq2 = gp.Equation(m, name="eq2")
+            eq2[...] = gp.Sum(i.where[a[i] > 1], a[i]) + gp.Sum(gp.Domain(i, j).where[c[i, j] > 3], c[i, j]) <= z
+
     .. tab-item:: GAMS
         :sync: gams
 
@@ -87,6 +94,11 @@ Frequently used GAMS operations which accept an index list and an expression can
             Variable z;
             Equation eq;
             eq .. sum(i, a(i)) =l= z;
+
+            Set j / j1, j2 /;
+            Parameter c(i,j) / i1.j1 3, i2.j2 4 /;
+            Equation eq2;
+            eq2 .. sum(i$(a(i) > 1), a(i)) + sum((i,j)$(c(i,j) > 3), c(i,j)) =l= z;
 
 Card/Ord
 --------
