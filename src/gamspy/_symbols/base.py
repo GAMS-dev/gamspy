@@ -120,11 +120,18 @@ class SymbolConstructor(type):
 
             existing = None if container is None else container._data.get(name)
             if existing is not None:
-                if not isinstance(existing, cls):
-                    raise TypeError(
-                        f"Cannot overwrite symbol `{name}` in container"
-                        f" because it is not a(n) {cls.__name__} object"
+                clash = (
+                    f"Cannot create {cls.__name__} `{name}`: the container"
+                    f" already has {type(existing).__name__} `{existing.name}`."
+                )
+                if existing.name != name:
+                    raise ValidationError(
+                        f"{clash} symbol names are case-insensitive."
+                        " Use a different name."
                     )
+
+                if not isinstance(existing, cls):
+                    raise TypeError(clash)
 
                 existing._redefine(*args, **kwargs)
                 return existing
