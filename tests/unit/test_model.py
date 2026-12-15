@@ -1338,6 +1338,48 @@ def test_model_redefinition():
     assert profit.objective_value == 20
 
 
+@pytest.mark.parametrize(
+    "var_type, sense, bound, expected",
+    [
+        ("integer", "max", 7.5, 7),
+        ("positive", "min", -3, 0),
+        ("negative", "max", 4, 0),
+        ("free", "max", 7.5, 7.5),
+    ],
+)
+def test_non_free_objective_variable(var_type, sense, bound, expected):
+    m = Container()
+    k = Variable(m, "k", type=var_type)
+    e = Equation(m, "e")
+    e[...] = k <= bound if sense == "max" else k >= bound
+    for _ in range(2):
+        model = Model(m, "mm", equations=[e], problem="MIP", sense=sense, objective=k)
+
+    model.solve()
+    assert model.objective_value == expected
+    assert k.toValue() == expected
+    assert k.type == var_type
+    wrapped = var_type != "free"
+    assert [eq.name for eq in model.equations] == ["e"] + ["mm_objective"] * wrapped
+
+
+@pytest.mark.parametrize("var_type", ["free", "positive"])
+def test_indexed_objective_variable(var_type):
+    m = Container()
+    i = Set(m, "i", records=["a", "b"])
+    x = Variable(m, "x", domain=i, type=var_type)
+    e = Equation(m, "e", domain=i)
+    e[i] = x[i] <= 3
+    with pytest.raises(ValidationError, match=r"must be scalar.*\(i\)"):
+        Model(m, "mm", equations=[e], problem="LP", sense="max", objective=x)
+
+    model = Model(
+        m, "mm", equations=[e], problem="LP", sense="max", objective=Sum(i, x[i])
+    )
+    model.solve()
+    assert model.objective_value == 6
+
+
 def test_models_with_many_equations():
     # Number of equations must be too many that the model declaration exceeds the 80000 line length limit of GAMS.
     m = Container()

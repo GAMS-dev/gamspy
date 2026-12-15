@@ -1,0 +1,1 @@
+Objective variables that are not free, such as integer or positive variables, are now wrapped in a free objective variable instead of raising a ValidationError, so their bounds and integrality are kept. 

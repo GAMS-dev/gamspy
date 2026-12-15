@@ -875,7 +875,7 @@ example shows which right-hand sides change if the demand in Chicago drops to ze
 
 Things to keep in mind when reading a model instance:
 
-- If the objective is an expression, GAMSPy adds an objective equation and an objective variable to the model, so they appear
+- If the objective is an expression or a variable that is not free, GAMSPy adds an objective equation and an objective variable to the model, so they appear
   in the instance as well. :meth:`ModelInstance.objective_variable <gamspy.ModelInstance>` holds the name of the objective
   variable. For models without an objective, such as MCP or CNS, it is ``None``.
 - Positive, negative, and free variables are all ``continuous`` in the instance. They differ only in their ``lower`` and ``upper`` bounds.
