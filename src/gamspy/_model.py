@@ -567,13 +567,6 @@ class Model(metaclass=ModelConstructor):
         self._variable_names: list[str] | None = None
         self._objective = objective
         self._objective_variable = self._set_objective_variable(objective)
-        if (
-            self._objective_variable is not None
-            and self._objective_variable.type.lower() != "free"
-        ):
-            raise ValidationError(
-                f'Objective variable `{self._objective_variable}` must be a free variable. Declare it with type="free".'
-            )
 
         if limited_variables is not None and not isinstance(
             limited_variables, Sequence
@@ -1165,9 +1158,9 @@ class Model(metaclass=ModelConstructor):
         assignment: Variable | Operation | Expression | MathOp | None = None,
     ) -> Variable | None:
         """
-        Returns objective variable. If the assignment is an Expression
-        or an Operation (Sum, Product etc.), it automatically generates
-        an objective variable and a equation.
+        Returns objective variable. If the assignment is an Expression,
+        an Operation (Sum, Product etc.) or a Variable that is not free,
+        it automatically generates an objective variable and a equation.
 
         Returns
         -------
@@ -1191,6 +1184,14 @@ class Model(metaclass=ModelConstructor):
             raise TypeError(
                 "Objective must be a Variable or an Expression but"
                 f" {type(assignment)} given"
+            )
+
+        if isinstance(assignment, gp.Variable) and assignment.dimension > 0:
+            raise ValidationError(
+                f"Objective variable `{assignment.name}` must be scalar but it is"
+                f" indexed over ({', '.join(assignment.domain_names)})."
+                " Use a scalar variable or an expression that aggregates it,"
+                " e.g. a Sum over its domain."
             )
 
         if self.sense == gp.Sense.FEASIBILITY:
@@ -1226,7 +1227,7 @@ class Model(metaclass=ModelConstructor):
         if isinstance(
             assignment,
             (expression.Expression, operation.Operation, gp.math.MathOp),
-        ):
+        ) or (isinstance(assignment, gp.Variable) and assignment.type != "free"):
             variable, equation = self._generate_obj_var_and_equation()
 
             # Sum((i,j),c[i,j]*x[i,j])->Sum((i,j),c[i,j]*x[i,j]) =e= var

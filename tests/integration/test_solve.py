@@ -1942,7 +1942,7 @@ def test_after_exception(transport):
             name="t",
             equations=[e],
             problem="LP",
-            sense=Sense.MIN,
+            sense=Sense.FEASIBILITY,
             objective=x,
         )
     x.type = "free"
