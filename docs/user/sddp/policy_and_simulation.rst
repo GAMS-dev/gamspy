@@ -30,6 +30,11 @@ The returned ``PolicyResult`` carries the queried ``stage``, the
 variables, and ``approx_cost_to_go``, the immediate stage cost plus the
 cut-approximated future cost from here on.
 
+Each query runs on an independent copy of the trained model, preserving the
+original model's bounds and data for later queries, simulations and other
+operations. Read the query's solution from ``PolicyResult``; it does not update
+the original variables' solution records.
+
 - ``state`` is a scalar for a single state variable, or a ``dict`` keyed by
   state-variable name when there are several.
 - ``report`` lists the variables whose optimal level to return; it defaults to
@@ -54,11 +59,11 @@ realised cost distribution.
 .. code-block:: text
 
    n_paths    1000.000000
-   mean        140.000000
-   std         438.283119
+   mean         55.500000
+   std         234.999947
    p5            0.000000
    p50           0.000000
-   p95        1500.000000
+   p95         500.000000
    max        2500.000000
    Name: total_cost, dtype: float64
 

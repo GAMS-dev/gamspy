@@ -50,7 +50,7 @@ from gamspy._options import (
     write_solver_options,
 )
 from gamspy._symbols.utils import _quote_description
-from gamspy.exceptions import GamspyException, ValidationError
+from gamspy.exceptions import EmptyEquationWarning, GamspyException, ValidationError
 
 if TYPE_CHECKING:
     from typing import Literal, TextIO
@@ -185,6 +185,9 @@ class ModelStatus(Enum):
 
     OptimalGlobal = 1
     """The solution is optimal, that is, it is feasible (within tolerances) and it has been proven that no other feasible solution with better objective value exists."""
+
+    Optimal = 1  # noqa: PIE796
+    """Alias of :attr:`OptimalGlobal`."""
 
     OptimalLocal = 2
     """A local optimum for an NLP has been found. That is, a solution that is feasible (within tolerances) and it has been proven that there exists a neighborhood of this solution in which no other feasible solution with better objective value exists."""
@@ -352,6 +355,16 @@ ERROR_STATUS = {
     SolveStatus.InternalError: "The solver encountered an internal fatal error.",
     SolveStatus.SystemError: "This indicates a completely unknown or unexpected error condition.",
 }
+
+
+_SOLUTION_STATUS = frozenset(
+    {
+        ModelStatus.OptimalGlobal,
+        ModelStatus.OptimalLocal,
+        ModelStatus.Feasible,
+        ModelStatus.Integer,
+    }
+)
 
 
 class ModelConstructor(type):
@@ -564,13 +577,6 @@ class Model(metaclass=ModelConstructor):
         self._variable_names: list[str] | None = None
         self._objective = objective
         self._objective_variable = self._set_objective_variable(objective)
-        if (
-            self._objective_variable is not None
-            and self._objective_variable.type.lower() != "free"
-        ):
-            raise ValidationError(
-                f"Objective variable `{self._objective_variable}` must be a free variable"
-            )
 
         if limited_variables is not None and not isinstance(
             limited_variables, Sequence
@@ -1162,9 +1168,9 @@ class Model(metaclass=ModelConstructor):
         assignment: Variable | Operation | Expression | MathOp | None = None,
     ) -> Variable | None:
         """
-        Returns objective variable. If the assignment is an Expression
-        or an Operation (Sum, Product etc.), it automatically generates
-        an objective variable and a equation.
+        Returns objective variable. If the assignment is an Expression,
+        an Operation (Sum, Product etc.) or a Variable that is not free,
+        it automatically generates an objective variable and a equation.
 
         Returns
         -------
@@ -1188,6 +1194,14 @@ class Model(metaclass=ModelConstructor):
             raise TypeError(
                 "Objective must be a Variable or an Expression but"
                 f" {type(assignment)} given"
+            )
+
+        if isinstance(assignment, gp.Variable) and assignment.dimension > 0:
+            raise ValidationError(
+                f"Objective variable `{assignment.name}` must be scalar but it is"
+                f" indexed over ({', '.join(assignment.domain_names)})."
+                " Use a scalar variable or an expression that aggregates it,"
+                " e.g. a Sum over its domain."
             )
 
         if self.sense == gp.Sense.FEASIBILITY:
@@ -1223,7 +1237,7 @@ class Model(metaclass=ModelConstructor):
         if isinstance(
             assignment,
             (expression.Expression, operation.Operation, gp.math.MathOp),
-        ):
+        ) or (isinstance(assignment, gp.Variable) and assignment.type != "free"):
             variable, equation = self._generate_obj_var_and_equation()
 
             # Sum((i,j),c[i,j]*x[i,j])->Sum((i,j),c[i,j]*x[i,j]) =e= var
@@ -1332,6 +1346,8 @@ class Model(metaclass=ModelConstructor):
             symbol_names.append(symbol_name)
             self.container._add_statement(f"Parameter {symbol_name};")
 
+        self._rows_symbol_name = f"{ATTR_PREFIX}rows_{self._auto_id}"
+        self.container._add_statement(f"Parameter {self._rows_symbol_name}(*);")
         self.container._add_statement("$onListing")
 
         return symbol_names
@@ -1345,6 +1361,11 @@ class Model(metaclass=ModelConstructor):
         ):
             self.container._add_statement(f"{symbol_name} = {self.name}.{attr_name};")
 
+        rows = self._rows_symbol_name
+        self.container._add_statement(f"option clear={rows};")
+        for name in self._checked_equation_names():
+            self.container._add_statement(f"{rows}('{name}') = card({name});")
+
         attr_gdx_file = self._attr_gdx_file
         if backend == "engine":
             attr_gdx_file = os.path.basename(self._attr_gdx_file)
@@ -1352,9 +1373,38 @@ class Model(metaclass=ModelConstructor):
             attr_gdx_file = "gams1.gdx"
 
         self.container._add_statement(
-            f"execute_unload '{attr_gdx_file}', {','.join(self._attr_symbol_names)};"
+            f"execute_unload '{attr_gdx_file}', {','.join(self._attr_symbol_names)},{rows};"
         )
         self.container._add_statement("$onListing")
+
+    def _checked_equation_names(self) -> list[str]:
+        equations = list(self.equations)
+        for key in self._matches or {}:
+            equations += [key] if isinstance(key, gp.Equation) else list(key)
+
+        names = (
+            equation.name
+            for equation in equations
+            if not equation._may_be_empty and equation.name not in self._autogen_symbols
+        )
+        return list(dict.fromkeys(names))
+
+    def _warn_empty_equations(self) -> None:
+        if self._status not in _SOLUTION_STATUS:
+            return
+
+        rows = gdxio._get_row_counts(
+            self.container, self._attr_gdx_file, self._rows_symbol_name
+        )
+        for name in self._checked_equation_names():
+            if not rows.get(name.lower()):
+                warnings.warn(
+                    f"Equation `{name}` in model `{self.name}` generated no rows. "
+                    "Check the records of the sets and parameters in its domain "
+                    "and conditions.",
+                    category=EmptyEquationWarning,
+                    stacklevel=validation._user_stacklevel(),
+                )
 
     def _reset_solution_attributes(self) -> None:
         # The handle of the submission is the only attribute that stays valid.
@@ -1406,6 +1456,9 @@ class Model(metaclass=ModelConstructor):
                 setattr(self, python_attr, INT_TO_PROBLEM[int(data)])
             else:
                 setattr(self, python_attr, data)
+
+        if not is_submission:
+            self._warn_empty_equations()
 
     def computeInfeasibilities(self) -> dict[str, pd.DataFrame]:
         """

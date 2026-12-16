@@ -1962,6 +1962,7 @@ def test_domain_violation_error():
         gp.Parameter(c, "p", domain=i, records=[("a", 1), ("c", 2)])
 
     assert isinstance(err.value, GamspyException)
+    assert str(err.value).startswith("Records of `p` outside its domain ['i']: 'c'\n")
     assert list(err.value.violations) == ["p"]
     assert err.value.violations["p"].values.tolist() == [["c", 2.0]]
 
@@ -1988,6 +1989,9 @@ def test_domain_violation_error():
             }
         )
     assert list(err.value.violations) == ["v"]
+    assert str(err.value).startswith(
+        "Records of `v` outside its domain ['i', 'i']: ('a', 'z')\n"
+    )
     assert k.toList() == ["k1"]
     assert v.toList() == []
 

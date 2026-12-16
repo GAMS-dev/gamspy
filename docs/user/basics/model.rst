@@ -165,6 +165,19 @@ optimal solution was found: ::
     else:
         print("No globally optimal solution was reported. Check the solver log.")
 
+An equation that generates no rows, for example because its domain set has
+no records, usually means that data is missing. After a solve that found a
+solution, GAMSPy then issues an :class:`~gamspy.exceptions.EmptyEquationWarning`
+for each such equation. It is a regular Python warning, so the standard filters
+turn it into an error or silence it for equations that are empty on purpose: ::
+
+    import warnings
+
+    warnings.simplefilter("error", gp.exceptions.EmptyEquationWarning)
+    warnings.filterwarnings(
+        "ignore", message="Equation `cuts` ", category=gp.exceptions.EmptyEquationWarning
+    )
+
 
 Specifying A Solver
 -------------------
@@ -875,7 +888,7 @@ example shows which right-hand sides change if the demand in Chicago drops to ze
 
 Things to keep in mind when reading a model instance:
 
-- If the objective is an expression, GAMSPy adds an objective equation and an objective variable to the model, so they appear
+- If the objective is an expression or a variable that is not free, GAMSPy adds an objective equation and an objective variable to the model, so they appear
   in the instance as well. :meth:`ModelInstance.objective_variable <gamspy.ModelInstance>` holds the name of the objective
   variable. For models without an objective, such as MCP or CNS, it is ``None``.
 - Positive, negative, and free variables are all ``continuous`` in the instance. They differ only in their ``lower`` and ``upper`` bounds.

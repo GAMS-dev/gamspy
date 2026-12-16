@@ -5,7 +5,7 @@ import pytest
 
 from gamspy import Equation, Parameter, Set, Sum, Variable
 from gamspy.exceptions import ValidationError
-from gamspy.formulations.sddp import SDDP
+from gamspy.formulations.sddp import SDDP, LastCuts
 
 
 @pytest.mark.requires_license
@@ -67,6 +67,32 @@ def test_state_propagation(container):
     assert np.allclose(costs["c"] + levels["c"], 10 + levels["b"])
 
 
+@pytest.mark.unit
+@pytest.mark.requires_license
+def test_clearlake_zero_noise(clearlake):
+    c = clearlake
+    scen_data = c.scenarios.copy()
+    scen_data[:2, 1] = 0  # Zero normal precipitation in January and February
+
+    c.sddp.add_state(variable=c.lev, initial_state=100)
+    c.sddp.set_noise(
+        parameter=c.precip,
+        scenario_data=scen_data,
+        probabilities=c.probabilities,
+    )
+    c.sddp.build(stage_cost=c.cost)
+    result = c.sddp.train(n_iter=6, cut_selection=LastCuts(keep_iter=5))
+
+    # Reference values were taken from the GAMS model
+    assert np.isclose(result.lower_bound, 66.40625, rtol=0, atol=1e-6)
+
+    sim = c.sddp.simulate(n_paths=12, seed=0, report=[c.lev, c.rel, c.flood, c.imp])
+    levels = sim.variables["L"]
+    incoming = levels.shift(1, axis=1, fill_value=100)
+    outgoing = levels + sim.variables["R"] + sim.variables["F"] - sim.variables["Z"]
+    assert np.allclose(incoming + sim.noise, outgoing, rtol=0, atol=1e-6)
+
+
 @pytest.mark.requires_license
 def test_policy_report_via_container(clearlake_trained):
     c = clearlake_trained
@@ -92,3 +118,39 @@ def test_policy_multiple_calls_respect_bounds(clearlake_trained):
     assert p2.decisions["R"] <= 200.0 + 1e-6
     assert np.isclose(p2.decisions["R"], 200.0, atol=1e-3)
     assert np.isclose(p2.decisions["F"], 130.0, atol=1e-3)
+
+
+@pytest.mark.unit
+@pytest.mark.requires_license
+def test_policy_preserves_simulation_bounds(container):
+    t = Set(container, name="t", records=["a", "b"])
+    model = SDDP(container, stage_set=t, n_trials=2, verbose=False)
+    noise = Parameter(container, name="noise")
+    state = Variable(container, name="state", domain=t, type="positive")
+    release = Variable(container, name="release", domain=t, type="positive")
+    spill = Variable(container, name="spill", domain=t, type="positive")
+    cost = Variable(container, name="cost")
+
+    state.lo[t] = 1
+    state.up[t] = 5
+    release.up[t] = 2
+
+    balance = Equation(container, name="balance", domain=t)
+    balance[t].where[model.active_stage[t]] = (
+        state[t] - state[t.lag(1, "circular")] + release[t] + spill[t] == noise
+    )
+    objective = Equation(container, name="objective")
+    objective[...] = cost == Sum(model.active_stage[t], spill[t])
+
+    model.add_state(variable=state, initial_state=1)
+    model.set_noise(parameter=noise, scenario_data=np.full((2, 1), 10.0))
+    model.build(stage_cost=cost)
+    model.train(n_iter=1)
+
+    report = [state, release, spill]
+    before = model.simulate(n_paths=2, report=report, seed=0)
+    model.policy(stage="b", state=1, noise=10)
+    after = model.simulate(n_paths=2, report=report, seed=0)
+
+    assert np.allclose(before.total_cost, 12)
+    assert np.allclose(before.total_cost, after.total_cost)

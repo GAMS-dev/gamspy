@@ -484,6 +484,13 @@ class Sum(Operation):
     >>> d = gp.Parameter(m, "d", domain=[i], records=[("i1", 1), ("i2", 2), ("i3", 4)])
     >>> e[...] = gp.Sum(i, d[i]) <= v
 
+    Condition on several indices with ``Domain``, since a tuple has no ``where``:
+
+    >>> j = gp.Set(m, "j", records=['j1','j2'])
+    >>> link = gp.Set(m, "link", domain=[i, j], records=[("i1", "j1"), ("i3", "j2")])
+    >>> x = gp.Variable(m, "x", domain=[i, j])
+    >>> e[...] = gp.Sum(gp.Domain(i, j).where[link[i, j]], x[i, j]) <= v
+
     """
 
     def __init__(
@@ -544,6 +551,13 @@ class Product(Operation):
     >>> e = gp.Equation(m, "e", type="eq")
     >>> p = gp.Parameter(m, "p", domain=[i], records=[("i1", 1), ("i2", 2), ("i3", 4)])
     >>> e[...] = gp.Product(i, p[i]) <= v
+
+    Condition on several indices with ``Domain``, since a tuple has no ``where``:
+
+    >>> j = gp.Set(m, "j", records=['j1','j2'])
+    >>> link = gp.Set(m, "link", domain=[i, j], records=[("i1", "j1"), ("i3", "j2")])
+    >>> x = gp.Variable(m, "x", domain=[i, j])
+    >>> e[...] = gp.Product(gp.Domain(i, j).where[link[i, j]], x[i, j]) <= v
 
     """
 
@@ -606,6 +620,13 @@ class Smin(Operation):
     >>> p = gp.Parameter(m, "p", domain=[i], records=[("i1", 1), ("i2", 2), ("i3", 4)])
     >>> e[...] = gp.Smin(i, p[i]) <= v
 
+    Condition on several indices with ``Domain``, since a tuple has no ``where``:
+
+    >>> j = gp.Set(m, "j", records=['j1','j2'])
+    >>> link = gp.Set(m, "link", domain=[i, j], records=[("i1", "j1"), ("i3", "j2")])
+    >>> x = gp.Variable(m, "x", domain=[i, j])
+    >>> e[...] = gp.Smin(gp.Domain(i, j).where[link[i, j]], x[i, j]) <= v
+
     """
 
     def __init__(
@@ -666,6 +687,13 @@ class Smax(Operation):
     >>> e = gp.Equation(m, "e", type="eq")
     >>> p = gp.Parameter(m, "p", domain=[i], records=[("i1", 1), ("i2", 2), ("i3", 4)])
     >>> e[...] = gp.Smax(i, p[i]) <= v
+
+    Condition on several indices with ``Domain``, since a tuple has no ``where``:
+
+    >>> j = gp.Set(m, "j", records=['j1','j2'])
+    >>> link = gp.Set(m, "link", domain=[i, j], records=[("i1", "j1"), ("i3", "j2")])
+    >>> x = gp.Variable(m, "x", domain=[i, j])
+    >>> e[...] = gp.Smax(gp.Domain(i, j).where[link[i, j]], x[i, j]) <= v
 
     """
 

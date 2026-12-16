@@ -1338,6 +1338,48 @@ def test_model_redefinition():
     assert profit.objective_value == 20
 
 
+@pytest.mark.parametrize(
+    "var_type, sense, bound, expected",
+    [
+        ("integer", "max", 7.5, 7),
+        ("positive", "min", -3, 0),
+        ("negative", "max", 4, 0),
+        ("free", "max", 7.5, 7.5),
+    ],
+)
+def test_non_free_objective_variable(var_type, sense, bound, expected):
+    m = Container()
+    k = Variable(m, "k", type=var_type)
+    e = Equation(m, "e")
+    e[...] = k <= bound if sense == "max" else k >= bound
+    for _ in range(2):
+        model = Model(m, "mm", equations=[e], problem="MIP", sense=sense, objective=k)
+
+    model.solve()
+    assert model.objective_value == expected
+    assert k.toValue() == expected
+    assert k.type == var_type
+    wrapped = var_type != "free"
+    assert [eq.name for eq in model.equations] == ["e"] + ["mm_objective"] * wrapped
+
+
+@pytest.mark.parametrize("var_type", ["free", "positive"])
+def test_indexed_objective_variable(var_type):
+    m = Container()
+    i = Set(m, "i", records=["a", "b"])
+    x = Variable(m, "x", domain=i, type=var_type)
+    e = Equation(m, "e", domain=i)
+    e[i] = x[i] <= 3
+    with pytest.raises(ValidationError, match=r"must be scalar.*\(i\)"):
+        Model(m, "mm", equations=[e], problem="LP", sense="max", objective=x)
+
+    model = Model(
+        m, "mm", equations=[e], problem="LP", sense="max", objective=Sum(i, x[i])
+    )
+    model.solve()
+    assert model.objective_value == 6
+
+
 def test_models_with_many_equations():
     # Number of equations must be too many that the model declaration exceeds the 80000 line length limit of GAMS.
     m = Container()
@@ -2052,3 +2094,96 @@ def test_feasibility_relaxation_validation():
     mcp = Model(m, problem="MCP", matches={e: x})
     with pytest.raises(ValidationError, match="matches"):
         mcp.feasibilityRelaxation()
+
+
+def test_model_status_optimal_alias():
+    assert gp.ModelStatus.Optimal is gp.ModelStatus.OptimalGlobal
+    assert gp.ModelStatus(1).name == "OptimalGlobal"
+
+
+def _empty_cover_model(m):
+    j = Set(m, "j", records=["a", "b"])
+    i = Set(m, "i")
+    a = Set(m, "a", domain=[i, j])
+    sel = Set(m, "sel", domain=j)
+    x = Variable(m, "x", type="binary", domain=j)
+    cover = Equation(m, "cover", domain=i)
+    cover[i] = Sum(j.where[a[i, j]], x[j]) >= 1
+    pick = Equation(m, "pick", domain=j)
+    pick[j].where[sel[j]] = x[j] >= 1
+    one = Equation(m, "one", definition=Sum(j, x[j]) <= 1)
+    model = Model(
+        m,
+        "covering",
+        equations=[cover, pick, one],
+        problem="MIP",
+        sense="min",
+        objective=Sum(j, x[j]),
+    )
+    return model, i, a, cover, pick
+
+
+def test_empty_equation_warning(container):
+    model, i, a, _, pick = _empty_cover_model(container)
+
+    with pytest.warns(gp.exceptions.EmptyEquationWarning) as record:
+        model.solve()
+    assert [str(w.message).split()[1] for w in record] == ["`cover`", "`pick`"]
+    assert record[0].filename == __file__
+
+    with warnings.catch_warnings(record=True) as record:
+        warnings.simplefilter("always")
+        warnings.filterwarnings("ignore", message="Equation `pick` ")
+        model.solve()
+    assert [str(w.message).split()[1] for w in record] == ["`cover`"]
+
+    i.setRecords(["r1"])
+    a.setRecords([("r1", "a")])
+    with pytest.warns(gp.exceptions.EmptyEquationWarning, match="`pick`"):
+        model.solve()
+
+    pick._may_be_empty = True
+    with warnings.catch_warnings():
+        warnings.simplefilter("error")
+        model.solve()
+    assert model.status == gp.ModelStatus.OptimalGlobal
+
+
+def test_empty_equation_strict(container):
+    model, *_ = _empty_cover_model(container)
+
+    with warnings.catch_warnings():
+        warnings.simplefilter("error", gp.exceptions.EmptyEquationWarning)
+        with pytest.raises(gp.exceptions.EmptyEquationWarning):
+            model.solve()
+
+
+def test_empty_equation_no_solution(container):
+    model, *_ = _empty_cover_model(container)
+    x = container["x"]
+    x.lo["a"] = 1
+    x.lo["b"] = 1
+
+    with warnings.catch_warnings():
+        warnings.simplefilter("error")
+        model.solve()
+    assert "Infeasible" in model.status.name
+
+
+def test_empty_equation_async(container):
+    model, *_ = _empty_cover_model(container)
+
+    handle = model.solveAsync()
+    with pytest.warns(gp.exceptions.EmptyEquationWarning, match="cover"):
+        handle.wait()
+
+
+def test_empty_equation_serialize(container, tmp_path):
+    _, _, _, cover, _ = _empty_cover_model(container)
+    cover._may_be_empty = True
+
+    path = str(tmp_path / "covering.zip")
+    gp.serialize(container, path)
+    loaded = gp.deserialize(path)
+    assert loaded["cover"]._may_be_empty
+    assert not loaded["pick"]._may_be_empty

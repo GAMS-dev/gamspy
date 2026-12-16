@@ -1,0 +1,22 @@
+cff-version: 1.2.0
+message: "If you use GAMSPy in your work, please cite it as below."
+type: software
+title: "GAMSPy: Algebraic modeling and mathematical optimization in Python"
+authors:
+  - name: "GAMS Development Corporation"
+    email: support@gams.com
+    website: "https://www.gams.com"
+abstract: >-
+  GAMSPy is a fast algebraic modeling and mathematical optimization package in Python.
+repository-code: "https://github.com/GAMS-dev/gamspy"
+url: "https://gamspy.readthedocs.io"
+license: MIT
+keywords:
+  - mathematical optimization
+  - algebraic modeling
+  - linear programming
+  - machine learning
+  - nonlinear-programming
+  - operations research
+  - Python
+  - GAMS

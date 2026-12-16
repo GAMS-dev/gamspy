@@ -1014,6 +1014,20 @@ def test_redeclaration_with_a_different_symbol_type_is_rejected(container):
         _ = Alias(container, "i", alias_with=Set(container, "j"))
 
 
+def test_redeclaration_with_a_different_case_is_rejected(container):
+    i = Set(container, "i")
+    _ = Variable(container, "x", domain=i)
+
+    with pytest.raises(ValidationError, match=r"Set `i`.*case-insensitive"):
+        _ = Set(container, "I")
+
+    with pytest.raises(ValidationError, match=r"Variable `x`.*case-insensitive"):
+        _ = Variable(container, "X", domain=i)
+
+    with pytest.raises(ValidationError, match=r"Set `i`.*case-insensitive"):
+        _ = Parameter(container, "I")
+
+
 def test_redeclaration_updates_description(container):
     factories = {
         "s": lambda description: Set(container, "s", description=description),

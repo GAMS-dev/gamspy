@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import os
+import warnings
 
 import pytest
 
@@ -15,6 +16,7 @@ from gamspy import (
     Sense,
     Set,
     UniverseAlias,
+    Variable,
 )
 from gamspy.exceptions import ValidationError
 
@@ -211,6 +213,62 @@ def test_validate_solver_options_rejects_unknown_option(container):
 
     with pytest.raises(ValidationError, match="Unknown option"):
         validation.validate_solver_options(container.system_directory, path, "cplex")
+
+
+def test_validate_solver_options_warns_for_deprecated_synonym(container):
+    path = os.path.join(container.working_directory, "deprecated.opt")
+    with open(path, "w") as file:
+        file.write("timelimit 600\n")
+
+    with pytest.warns(UserWarning, match='deprecated synonym "timelimit"') as record:
+        validation.validate_solver_options(container.system_directory, path, "cplex")
+
+    assert len(record) == 1
+    assert record[0].filename == __file__
+
+
+def test_validate_solver_options_rejects_out_of_range_value(container):
+    path = os.path.join(container.working_directory, "range.opt")
+    with open(path, "w") as file:
+        file.write("epgap 5\n")
+
+    with pytest.raises(ValidationError, match='out of range for option "epgap"'):
+        validation.validate_solver_options(container.system_directory, path, "cplex")
+
+
+def test_validate_solver_options_error_wins_over_warning(container):
+    path = os.path.join(container.working_directory, "mixed.opt")
+    with open(path, "w") as file:
+        file.write("timelimit 600\nthis is not a valid option\n")
+
+    with warnings.catch_warnings():
+        warnings.simplefilter("error")
+        with pytest.raises(ValidationError, match="Unknown option") as error:
+            validation.validate_solver_options(
+                container.system_directory, path, "cplex"
+            )
+
+    assert "deprecated synonym" not in str(error.value)
+
+
+def test_solve_with_deprecated_solver_option_synonym(container):
+    x = Variable(container, name="x")
+    e = Equation(container, name="e")
+    e[...] = x >= 1
+    model = Model(
+        container,
+        name="m",
+        equations=[e],
+        problem=Problem.LP,
+        sense=Sense.MIN,
+        objective=x,
+    )
+
+    with pytest.warns(UserWarning, match='deprecated synonym "timelimit"') as record:
+        model.solve(solver="cplex", solver_options={"timelimit": 10})
+
+    assert record[0].filename == __file__
+    assert model.objective_value == 1
 
 
 def test_validate_solver_options_with_bad_system_directory(container):

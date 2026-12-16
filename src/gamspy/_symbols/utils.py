@@ -135,7 +135,7 @@ def _axis_to_codes(axis: pd.Index) -> list[tuple[np.ndarray, pd.CategoricalDtype
         # that became equal after stripping.
         if isinstance(axis, pd.MultiIndex):
             codes, appearance = pd.factorize(codes)
-            labels = labels[appearance]
+            labels = labels[np.asarray(appearance)]
 
         categories: np.ndarray | pd.Index
         if (

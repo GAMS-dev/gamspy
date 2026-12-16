@@ -2,7 +2,9 @@ from __future__ import annotations
 
 import os
 import re
+import sys
 import threading
+import warnings
 from collections.abc import Iterable, Sequence
 from enum import IntEnum
 from types import EllipsisType
@@ -94,7 +96,6 @@ RESERVED_WORDS = (
     "free",
     "function",
     "functions",
-    "gdxLoad",
     "if",
     "inf",
     "integer",
@@ -522,8 +523,8 @@ def validate_name(word: str) -> str:
 
     if word.lower() in RESERVED_WORDS:
         raise ValidationError(
-            "Name cannot be one of the reserved words. List of reserved"
-            f" words: {RESERVED_WORDS}"
+            f"`{word}` is a reserved word in GAMS and cannot be used as a name."
+            f" Choose another name, e.g. `{word}_1`."
         )
 
     if not re.match(NAME_MATCH_REGEX, word):
@@ -844,6 +845,11 @@ class OptMsgType(IntEnum):
     USER_ERROR = 9
 
 
+_OPTION_ERRORS = frozenset(
+    {OptMsgType.DEFINE_ERROR, OptMsgType.VALUE_ERROR, OptMsgType.USER_ERROR}
+)
+_OPTION_WARNINGS = frozenset({OptMsgType.VALUE_WARNING, OptMsgType.DEPRECATED})
+
 _option_handles: dict[str, object] = {}
 _option_handles_lock = threading.Lock()
 
@@ -910,15 +916,28 @@ def validate_solver_options(
     if read_failed:
         raise RuntimeError(f"Error while reading {options_file_name}")
 
-    if msg_list:
-        error_messages = []
-        for message in msg_list:
-            # Entering and leaving an option file is bookkeeping, not a problem.
-            if message[1] not in (OptMsgType.FILE_ENTER, OptMsgType.FILE_LEAVE):
-                error_messages.append(message[0])
+    error_messages = [m[0] for m in msg_list if m[1] in _OPTION_ERRORS]
+    if error_messages:
+        error_message = "\n".join(error_messages)
+        raise ValidationError(
+            f"Error while reading the parameter file: \n\n{error_message}"
+        )
 
-        if error_messages:
-            error_message = "\n".join(error_messages)
-            raise ValidationError(
-                f"Error while reading the parameter file: \n\n{error_message}"
-            )
+    warning_messages = [m[0] for m in msg_list if m[1] in _OPTION_WARNINGS]
+    if warning_messages:
+        warning_message = "\n".join(warning_messages)
+        warnings.warn(
+            f"Warning while reading the parameter file: \n\n{warning_message}",
+            stacklevel=_user_stacklevel(),
+        )
+
+
+def _user_stacklevel() -> int:
+    package_dir = os.path.dirname(__file__) + os.sep
+    level = 1
+    frame = sys._getframe(1)
+    while frame is not None and frame.f_code.co_filename.startswith(package_dir):
+        frame = frame.f_back
+        level += 1
+
+    return level

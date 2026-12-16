@@ -102,8 +102,8 @@ def test_set_is_miro_output(transport):
 def test_set_string(transport):
     m, canning_plants = transport.container, transport.canning_plants
     # Check if the name is reserved
-    with pytest.raises(ValidationError):
-        Set(m, "set")
+    with pytest.raises(ValidationError, match="`Card` is a reserved word"):
+        Set(m, "Card")
 
     # Without records
     b = Set(m, "b")

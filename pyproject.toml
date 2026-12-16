@@ -4,7 +4,7 @@ build-backend = "uv_build"
 
 [project]
 name = "gamspy"
-version = "1.31.0"
+version = "1.31.1"
 authors = [
   { name = "GAMS Development Corporation", email = "support@gams.com" },
 ]

@@ -166,6 +166,12 @@ For the equation ``demand``, the number of generated constraints in three::
     demand["chicago"] = Sum(i, x[i, "chicago"]) >= b["chicago"]
     demand["topeka"] = Sum(i, x[i, "topeka"]) >= b["topeka"]
 
+To generate an equation only for part of its domain, put a condition on the left-hand
+side with ``.where``. A market without demand needs no demand constraint, so the following
+skips it::
+
+    demand[j].where[b[j] > 0] = Sum(i, x[i, j]) >= b[j]
+
 Combining Equation Declaration and Definition
 ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
 

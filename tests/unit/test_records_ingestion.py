@@ -63,8 +63,20 @@ def test_rstrip_collapse_that_creates_duplicates_is_rejected(container):
     # Labels differing only by trailing whitespace collapse to one UEL. Here that
     # makes two identical keys, which GAMS rejects when the records are written.
     p = Parameter(container, "p", domain=["*"])
-    with pytest.raises(GdxException, match="data errors"):
+    with pytest.raises(GdxException, match=r"Duplicate records: 'a'\.$"):
         p.setRecords(pd.DataFrame({"d": ["a ", "a"], "v": [1.0, 2.0]}))
+
+
+def test_duplicate_records_are_listed(container):
+    s = Set(container, "s", domain=["*", "*"])
+    records = [(f"k{n}", "x") for n in range(7)] * 2
+    with pytest.raises(GdxException) as err:
+        s.setRecords(records)
+
+    assert str(err.value) == (
+        "Could not write the records of `s`: 7 data errors. Duplicate records: "
+        "('k0', 'x'), ('k1', 'x'), ('k2', 'x'), ('k3', 'x'), ('k4', 'x'), and 2 more."
+    )
 
 
 def test_set_domain_labels_are_rstripped(container):
