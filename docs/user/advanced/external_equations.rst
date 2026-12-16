@@ -163,10 +163,10 @@ The rest of the documentation remains unchanged, so please refer to the
 `Programming Interface
 <https://www.gams.com/latest/docs/UG_ExternalEquations.html#UG_ExternalEquations_ProgrammingInterface>`_
 for more detailed information. In brief, your task is to download the
-`geheader.h <https://www.gams.com/latest/testlib_ml/geheader.h>`_ file and
+`geheader.h <https://raw.githubusercontent.com/GAMS-dev/gamspy/refs/tags/v1.31.0/tests/integration/external_module/geheader.h>`_ file and
 implement the ``gefunc`` function as specified within it. To assist you, we've
 provided `sample external module
-<https://raw.githubusercontent.com/GAMS-dev/gamspy/refs/tags/v1.30.2/tests/integration/external_module/geheader.h>`_.
+<https://raw.githubusercontent.com/GAMS-dev/gamspy/refs/tags/v1.31.0/tests/integration/external_module/geheader.h>`_.
 Starting with this template is much easier than building everything from
 scratch. The ``mylib.cpp`` file contains the library code, and a ``CMakeLists.txt``
 file is included to help you build the module. The example referenced in the
