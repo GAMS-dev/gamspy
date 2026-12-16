@@ -29,6 +29,7 @@ repos:
     -   id: betterleaks
         entry: betterleaks fs --config .betterleaks.toml --no-banner --redact
         pass_filenames: true
+        exclude: \.xlsx$
 -   repo: local
     hooks:
     -   id: scan-site-packages

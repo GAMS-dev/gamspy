@@ -129,6 +129,15 @@ def _get_model_attr_records(
     return records
 
 
+def _get_row_counts(
+    container: Container, file_path: str, name: str
+) -> dict[str, float]:
+    with open_gdx(container.system_directory, file_path) as handle:
+        keys, values = container._gams2np.gdxReadSymbolStr(handle, name)
+
+    return {key[0].lower(): float(value[0]) for key, value in zip(keys, values)}
+
+
 def _get_symbol_names_from_gdx(
     system_directory: str, load_from: str, symbol_type: int | None = None
 ) -> list[str]:
