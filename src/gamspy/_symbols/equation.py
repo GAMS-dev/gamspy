@@ -288,6 +288,7 @@ class Equation(VarEquSymbol):
         # equation that makes GAMS generate the binary) of a native indicator
         self._indicator: tuple[Variable, tuple[int, ...], int, Equation] | None = None
         self._definition_domain = definition_domain
+        self._may_be_empty = False
 
     def _serialize(self) -> dict:
         info = super()._serialize()
@@ -298,6 +299,9 @@ class Equation(VarEquSymbol):
         if self._indicator is not None:
             binary, positions, value, generation = self._indicator
             info["_indicator"] = [binary.name, list(positions), value, generation.name]
+
+        if self._may_be_empty:
+            info["_may_be_empty"] = True
 
         return info
 

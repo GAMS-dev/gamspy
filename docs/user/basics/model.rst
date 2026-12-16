@@ -165,6 +165,19 @@ optimal solution was found: ::
     else:
         print("No globally optimal solution was reported. Check the solver log.")
 
+An equation that generates no rows, for example because its domain set has
+no records, usually means that data is missing. After a solve that found a
+solution, GAMSPy then issues an :class:`~gamspy.exceptions.EmptyEquationWarning`
+for each such equation. It is a regular Python warning, so the standard filters
+turn it into an error or silence it for equations that are empty on purpose: ::
+
+    import warnings
+
+    warnings.simplefilter("error", gp.exceptions.EmptyEquationWarning)
+    warnings.filterwarnings(
+        "ignore", message="Equation `cuts` ", category=gp.exceptions.EmptyEquationWarning
+    )
+
 
 Specifying A Solver
 -------------------

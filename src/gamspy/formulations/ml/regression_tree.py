@@ -352,6 +352,8 @@ class RegressionTree:
             domain=uni_domain,
             description="Link the indicator variable with the feature which is Upper bounded using a big-M constraint",
         )
+        ge_cons._may_be_empty = True
+        le_cons._may_be_empty = True
 
         if isinstance(input, gp.Variable):
             feat_vars = input

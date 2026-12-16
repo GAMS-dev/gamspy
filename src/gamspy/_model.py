@@ -50,7 +50,7 @@ from gamspy._options import (
     write_solver_options,
 )
 from gamspy._symbols.utils import _quote_description
-from gamspy.exceptions import GamspyException, ValidationError
+from gamspy.exceptions import EmptyEquationWarning, GamspyException, ValidationError
 
 if TYPE_CHECKING:
     from typing import Literal, TextIO
@@ -355,6 +355,16 @@ ERROR_STATUS = {
     SolveStatus.InternalError: "The solver encountered an internal fatal error.",
     SolveStatus.SystemError: "This indicates a completely unknown or unexpected error condition.",
 }
+
+
+_SOLUTION_STATUS = frozenset(
+    {
+        ModelStatus.OptimalGlobal,
+        ModelStatus.OptimalLocal,
+        ModelStatus.Feasible,
+        ModelStatus.Integer,
+    }
+)
 
 
 class ModelConstructor(type):
@@ -1336,6 +1346,8 @@ class Model(metaclass=ModelConstructor):
             symbol_names.append(symbol_name)
             self.container._add_statement(f"Parameter {symbol_name};")
 
+        self._rows_symbol_name = f"{ATTR_PREFIX}rows_{self._auto_id}"
+        self.container._add_statement(f"Parameter {self._rows_symbol_name}(*);")
         self.container._add_statement("$onListing")
 
         return symbol_names
@@ -1349,6 +1361,11 @@ class Model(metaclass=ModelConstructor):
         ):
             self.container._add_statement(f"{symbol_name} = {self.name}.{attr_name};")
 
+        rows = self._rows_symbol_name
+        self.container._add_statement(f"option clear={rows};")
+        for name in self._checked_equation_names():
+            self.container._add_statement(f"{rows}('{name}') = card({name});")
+
         attr_gdx_file = self._attr_gdx_file
         if backend == "engine":
             attr_gdx_file = os.path.basename(self._attr_gdx_file)
@@ -1356,9 +1373,38 @@ class Model(metaclass=ModelConstructor):
             attr_gdx_file = "gams1.gdx"
 
         self.container._add_statement(
-            f"execute_unload '{attr_gdx_file}', {','.join(self._attr_symbol_names)};"
+            f"execute_unload '{attr_gdx_file}', {','.join(self._attr_symbol_names)},{rows};"
         )
         self.container._add_statement("$onListing")
+
+    def _checked_equation_names(self) -> list[str]:
+        equations = list(self.equations)
+        for key in self._matches or {}:
+            equations += [key] if isinstance(key, gp.Equation) else list(key)
+
+        names = (
+            equation.name
+            for equation in equations
+            if not equation._may_be_empty and equation.name not in self._autogen_symbols
+        )
+        return list(dict.fromkeys(names))
+
+    def _warn_empty_equations(self) -> None:
+        if self._status not in _SOLUTION_STATUS:
+            return
+
+        rows = gdxio._get_row_counts(
+            self.container, self._attr_gdx_file, self._rows_symbol_name
+        )
+        for name in self._checked_equation_names():
+            if not rows.get(name.lower()):
+                warnings.warn(
+                    f"Equation `{name}` in model `{self.name}` generated no rows. "
+                    "Check the records of the sets and parameters in its domain "
+                    "and conditions.",
+                    category=EmptyEquationWarning,
+                    stacklevel=validation._user_stacklevel(),
+                )
 
     def _reset_solution_attributes(self) -> None:
         # The handle of the submission is the only attribute that stays valid.
@@ -1410,6 +1456,9 @@ class Model(metaclass=ModelConstructor):
                 setattr(self, python_attr, INT_TO_PROBLEM[int(data)])
             else:
                 setattr(self, python_attr, data)
+
+        if not is_submission:
+            self._warn_empty_equations()
 
     def computeInfeasibilities(self) -> dict[str, pd.DataFrame]:
         """

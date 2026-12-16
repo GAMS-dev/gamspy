@@ -30,6 +30,10 @@ class GamspyBaseException(Exception):
     """
 
 
+class EmptyEquationWarning(UserWarning):
+    """Issued after a solve when an equation in the model generated no rows, which usually means that its data is missing."""
+
+
 class FatalError(GamspyBaseException):
     """Indicates an error that cannot be recovered from. This error should never be caught."""
 

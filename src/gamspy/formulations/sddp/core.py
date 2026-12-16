@@ -609,6 +609,7 @@ class SDDP:
             domain=[iteration_set, trial_set, stage_set],
             description="Benders cuts on future cost",
         )
+        cuts._may_be_empty = True
         slope_total = None
         for state_var in self._states:
             assert state_var.cut_slope is not None
