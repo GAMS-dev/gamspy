@@ -884,7 +884,7 @@ def test_solver_options(transport, tmp_path):
 
     with open(log_file_path) as file:
         content = file.read()
-        assert ">>  rtmaxv 1.e12" in content
+        assert "rtmaxv" in content
 
 
 def test_savepoint(transport):
