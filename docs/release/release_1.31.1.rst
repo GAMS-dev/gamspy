@@ -11,6 +11,7 @@ Improvements in existing functionality
 - #1015: Improve error message of symbol name clashes that differ only in case.
 - #1016: The error for a reserved name now names the rejected word instead of listing every reserved word.
 - #1019: Error messages for duplicate records and domain violations now list the offending records, and GAMS error summaries no longer include the listing trailer.
+- #1020: Deprecated solver options throw a warning instead of a ValidationError.
 - #1021: Objective variables that are not free, such as integer or positive variables, are now wrapped in a free objective variable instead of raising a ValidationError, so their bounds and integrality are kept.
 
 Bug fixes
