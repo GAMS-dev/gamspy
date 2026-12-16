@@ -1,1 +1,0 @@
-The error for a reserved name now names the rejected word instead of listing every reserved word.
