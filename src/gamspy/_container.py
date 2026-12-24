@@ -34,6 +34,7 @@ from gamspy._extrinsic import ExtrinsicLibrary
 from gamspy._internals import (
     ATTR_PREFIX,
     EQU_TYPE,
+    TEMP_PREFIX,
     TRANSFER_TO_GAMS_EQUATION_SUBTYPES,
     TRANSFER_TO_GAMS_VARIABLE_SUBTYPES,
     CasePreservingDict,
@@ -1438,10 +1439,13 @@ class Container:
     def _temp_symbol(
         self, cls: type[_TempT], domain: DomainType | None = None, **kwargs: str
     ) -> Generator[_TempT]:
-        name = "autotemp" + utils._get_unique_name()
+        name = TEMP_PREFIX + utils._get_unique_name()
         symbol = cls._constructor_bypass(self, name, domain=domain, **kwargs)
         try:
             yield symbol
+            # Only the data can be removed from GAMS, not the declaration. Skipped after an
+            # error, since GAMS might not know the symbol then.
+            self._add_statement(f"option clear={name};")
         finally:
             del self._data[name]
             companion = name + "_var"
@@ -1461,7 +1465,7 @@ class Container:
     ) -> Generator[Model]:
         model = gp.Model(
             self,
-            name="autotemp" + utils._get_unique_name(),
+            name=TEMP_PREFIX + utils._get_unique_name(),
             description=description,
             problem=problem,
             equations=equations,

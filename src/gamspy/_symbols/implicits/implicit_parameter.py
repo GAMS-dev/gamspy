@@ -224,7 +224,7 @@ class ImplicitParameter(ImplicitSymbol, operable.Operable):
             ) as temp_param:
                 column_name = SET_ATTR_MAPPING[self.name.split(".")[1]]
                 temp_param[self.parent, column_name] = self
-            return temp_param.records
+                return temp_param.records
         elif isinstance(self.parent, syms.Parameter):
             given_domain, declaration_domain = self._get_temp_domain()
             if given_domain == []:
@@ -234,8 +234,7 @@ class ImplicitParameter(ImplicitSymbol, operable.Operable):
                 syms.Parameter, declaration_domain
             ) as temp_param:
                 temp_param[given_domain] = self[...]
-
-            return temp_param.records
+                return temp_param.records
         elif isinstance(self.parent, (syms.Variable, syms.Equation)):
             extension = self.name.split(".")[-1]
             given_domain, declaration_domain = self._get_temp_domain()
@@ -246,8 +245,8 @@ class ImplicitParameter(ImplicitSymbol, operable.Operable):
                 syms.Parameter, declaration_domain
             ) as temp_param:
                 temp_param[given_domain] = self
+                recs = temp_param.records
 
-            recs = temp_param.records
             if recs is None:
                 return recs
 

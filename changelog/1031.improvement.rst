@@ -1,0 +1,1 @@
+Clear the data of temporary symbols in GAMS after use. This reduces the memory usage and the size of save files.

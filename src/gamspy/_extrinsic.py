@@ -47,7 +47,7 @@ class ExtrinsicFunction(operable.Operable):
         """
         with self.container._temp_symbol(syms.Parameter, self.domain) as temp_param:
             temp_param[...] = self
-        return temp_param.records
+            return temp_param.records
 
     def toValue(self) -> float:
         """

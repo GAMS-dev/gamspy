@@ -238,21 +238,21 @@ class Condition(operable.Operable):
                 self.domain,  # ty: ignore[invalid-argument-type]
             ) as temp_set:
                 temp_set[...] = self
-            return temp_set.records
+                return temp_set.records
         elif isinstance(self.conditioning_on, domain.Domain):
             with self.container._temp_symbol(
                 syms.Set,
                 self.domain,  # ty: ignore[invalid-argument-type]
             ) as temp_set:
                 temp_set[...].where[self.condition] = True  # ty: ignore[invalid-assignment]
-            return temp_set.records
+                return temp_set.records
 
         with self.container._temp_symbol(
             syms.Parameter,
             self.domain,  # ty: ignore[invalid-argument-type]
         ) as temp_param:
             temp_param[...] = self
-        return temp_param.records
+            return temp_param.records
 
     def gamsRepr(self) -> str:
         """

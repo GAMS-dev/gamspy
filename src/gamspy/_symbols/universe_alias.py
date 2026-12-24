@@ -9,7 +9,7 @@ from gams.core.gdx import GMS_DT_ALIAS
 
 import gamspy as gp
 import gamspy._gdx as gdxio
-from gamspy._internals import DataSource
+from gamspy._internals import TEMP_PREFIX, DataSource
 from gamspy._symbols.base import BaseSymbol
 
 if TYPE_CHECKING:
@@ -19,8 +19,8 @@ if TYPE_CHECKING:
     from gamspy._types import RecordsSourceType
 
 unique_name = gp.utils._get_unique_name()
-TEMP_ALIAS_NAME = "autotemp_a" + unique_name
-TEMP_SET_NAME = "autotemp_s" + unique_name
+TEMP_ALIAS_NAME = TEMP_PREFIX + "a" + unique_name
+TEMP_SET_NAME = TEMP_PREFIX + "s" + unique_name
 TEMP_GDX_OUT_NAME = "_" + unique_name + ".gdx"
 
 

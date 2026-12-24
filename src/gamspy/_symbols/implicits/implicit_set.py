@@ -77,7 +77,7 @@ class ImplicitSet(ImplicitSymbol, operable.Operable):
 
         with self.container._temp_symbol(syms.Set, self.parent.domain) as temp_set:
             temp_set[domain] = self
-        return temp_set.records
+            return temp_set.records
 
     def toDense(self) -> np.ndarray:
         """

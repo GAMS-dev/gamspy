@@ -153,8 +153,8 @@ class ImplicitEquation(ImplicitSymbol):
             syms.Parameter, self.parent.domain
         ) as temp_param:
             temp_param[domain] = self.l
+            recs = temp_param.records
 
-        recs = temp_param.records
         if recs is not None:
             columns = recs.columns.to_list()
             columns[columns.index("value")] = "level"
