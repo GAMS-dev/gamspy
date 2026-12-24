@@ -38,6 +38,7 @@ from gamspy import (
     deserialize,
     serialize,
 )
+from gamspy._internals import TEMP_PREFIX
 from gamspy.exceptions import (
     DomainViolationError,
     GamspyException,
@@ -3306,5 +3307,112 @@ def test_temp_model_and_frozen_temp_parameter_leave_no_symbols():
 
     assert set(m.data) == symbols
     assert m.models == {}
-    assert not any(name.startswith("autotemp") for name in Model._autogen_symbols)
+    assert not any(name.startswith(TEMP_PREFIX) for name in Model._autogen_symbols)
+    m.close()
+
+
+@pytest.fixture
+def container_with_removed_temp_symbols():
+    m = Container()
+    i = Set(m, "i", records=["i1", "i2"])
+    a = Parameter(m, "a", domain=i, records=[("i1", 1), ("i2", 2)])
+    x = Variable(m, "x", domain=i)
+    e = Equation(m, "e", domain=i)
+    e[i] = x[i] >= a[i]
+    universe = gp.UniverseAlias(m, "universe")
+    # A user symbol whose name resembles a temporary one must be kept.
+    _ = Set(m, "autotemperature", domain=i, records=["i1"])
+
+    # Each of these declares temporary symbols in GAMS.
+    assert (a[i] * 2).records["value"].tolist() == [2.0, 4.0]
+    _ = x[i].records
+    universe.addElements(["i3"])
+    assert universe.toList() == ["i1", "i2", "i3"]
+
+    with m._temp_symbol(Parameter) as p, m._temp_symbol(Equation) as bound:
+        p.setRecords(1)
+        bound[...] = Sum(i, x[i]) >= p
+        with m._temp_model(
+            problem=Problem.LP,
+            equations=[bound],
+            sense=Sense.MIN,
+            objective=Sum(i, x[i]),
+        ) as model:
+            model.freeze(modifiables=[p])
+            model.solve()
+            model.unfreeze()
+
+    yield m
+    m.close()
+
+
+@pytest.mark.unit
+def test_copy_does_not_restore_temp_symbols(
+    container_with_removed_temp_symbols, tmp_path
+):
+    m = container_with_removed_temp_symbols
+    copied = m.copy(working_directory=str(tmp_path / "copy"))
+
+    assert set(copied.data) == set(m.data)
+    assert copied["a"].toList() == m["a"].toList()
+    copied.close()
+
+
+@pytest.mark.unit
+def test_deserialize_does_not_restore_temp_symbols(
+    container_with_removed_temp_symbols, tmp_path
+):
+    m = container_with_removed_temp_symbols
+    path = str(tmp_path / "container.zip")
+    gp.serialize(m, path)
+    deserialized = gp.deserialize(path)
+
+    assert set(deserialized.data) == set(m.data)
+    assert deserialized["a"].toList() == m["a"].toList()
+    deserialized.close()
+
+
+@pytest.mark.unit
+def test_removed_temp_symbols_keep_no_data_in_gams(tmp_path):
+    m = Container()
+    i = Set(m, "i", records=["i1", "i2"])
+    a = Parameter(m, "a", domain=i, records=[("i1", 1), ("i2", 2)])
+    x = Variable(m, "x", domain=i)
+    e = Equation(m, "e", domain=i)
+    x.l[i] = a[i] + 2
+    e.l[i] = a[i] + 4
+
+    for symbol, column, expected in (
+        (a[i] * 2, "value", [2, 4]),
+        (Sum(i, a[i]), "value", [3]),
+        ((a[i] * 2).where[a[i] > 1], "value", [4]),
+        (gp.math.sqr(a[i]), "value", [1, 4]),
+        (a[i], "value", [1, 2]),
+        (x[i], "level", [3, 4]),
+        (x.l[i], "level", [3, 4]),
+        (e[i], "level", [5, 6]),
+        (i.ord, "value", [1, 2]),
+    ):
+        assert symbol.records[column].tolist() == expected
+
+    assert i["i1"].records.iloc[:, 0].tolist() == ["i1"]
+    assert i[i].where[a[i] > 1].records.iloc[:, 0].tolist() == ["i2"]
+    assert gp.Domain(i).where[a[i] > 1].records.iloc[:, 0].tolist() == ["i2"]
+    assert [row[0] for row in x[i].toList()] == ["i1", "i2"]
+    assert [row[0] for row in e[i].toList()] == ["i1", "i2"]
+
+    path = tmp_path / "state.gdx"
+    m.addGamsCode(f"execute_unload '{path.as_posix()}';")
+    state = gt.Container(str(path), system_directory=gamspy_base.directory)
+    temp_symbols = [symbol for name, symbol in state if name.startswith(TEMP_PREFIX)]
+    # A scalar always has a record.
+    indexed = [symbol for symbol in temp_symbols if symbol.dimension > 0]
+    assert {type(symbol) for symbol in indexed} == {
+        gt.Set,
+        gt.Parameter,
+        gt.Variable,
+        gt.Equation,
+    }
+    assert all(symbol.records is None for symbol in indexed)
+    assert len(state["a"].records) == 2
     m.close()

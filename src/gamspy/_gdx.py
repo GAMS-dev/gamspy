@@ -19,6 +19,7 @@ from gamspy._internals import (
     GAMS_EQUATION_SUBTYPES,
     GAMS_VARIABLE_SUBTYPES,
     SYMBOL_ATTRIBUTES,
+    TEMP_PREFIX,
     DataSource,
     DomainStatus,
 )
@@ -236,6 +237,9 @@ def load_missing_symbols(
     metadata = sorted(metadata, key=lambda x: x.gdx_symbol_number)
     for md in metadata:
         if md.name not in container._data:
+            if md.name.startswith(TEMP_PREFIX):
+                continue
+
             create_symbol_from_metadata(container, md, declare_in_gams=declare_in_gams)
             symbol = container._data[md.name]
             if isinstance(symbol, (Set, Parameter, Variable, Equation)):

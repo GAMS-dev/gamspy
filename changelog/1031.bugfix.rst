@@ -1,0 +1,1 @@
+Fix Container.copy, gamspy.deserialize and loading a container from a .g00 or .gdx file bringing back temporary symbols that GAMSPy had already removed from the original container.

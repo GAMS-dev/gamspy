@@ -225,8 +225,8 @@ class ImplicitVariable(ImplicitSymbol, operable.Operable):
             syms.Parameter, declaration_domain
         ) as temp_param:
             temp_param[given_domain] = self.l
+            recs = temp_param.records
 
-        recs = temp_param.records
         if recs is not None:
             columns = recs.columns.to_list()
             columns[columns.index("value")] = "level"

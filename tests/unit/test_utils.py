@@ -71,6 +71,7 @@ def test_available_solvers(container):
         "PATH",
         "PATHNLP",
         "RESHOP",
+        "REXI",
         "SBB",
         "SCIP",
         "SHOT",
