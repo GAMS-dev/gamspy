@@ -1069,6 +1069,31 @@ def test_loadpoint(transport):
 
 
 @pytest.mark.unit
+def test_loadpoint_bypass_solver():
+    m = Container(debugging_level="keep")
+    i = Set(m, "i", records=["i1", "i2"])
+    x = Variable(m, "x", "positive", domain=i)
+    e = Equation(m, "e", domain=i)
+    e[i] = x[i] >= Ord(i)
+    model = Model(
+        m, "mdl", equations=[e], problem="LP", sense=Sense.MIN, objective=Sum(i, x[i])
+    )
+    model.solve(options=Options(savepoint=3))
+    loadpoint = os.path.join(m._process_directory, "mdl_p.gdx")
+
+    x.l[i] = 0
+    model.solve(options=Options(bypass_solver=True, loadpoint=loadpoint))
+    assert x.toList() == [("i1", 1.0), ("i2", 2.0)]
+
+    code = m.generateGamsString(show_raw=True)
+    assert code.rfind("solve mdl") < code.rfind("execute_loadpoint")
+
+    model.solve(options=Options(loadpoint=loadpoint))
+    code = m.generateGamsString(show_raw=True)
+    assert code.rfind("execute_loadpoint") < code.rfind("solve mdl")
+
+
+@pytest.mark.unit
 def test_solver_options_twice(transport, tmp_path):
     m, canning_plants, markets, distances, capacities, demands = transport
     i = Set(

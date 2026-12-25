@@ -1293,7 +1293,9 @@ class Model(metaclass=ModelConstructor):
 
         return " ".join(solve_statement)
 
-    def _add_runtime_options(self, options: Options, backend: str = "local") -> None:
+    def _add_runtime_options(
+        self, options: Options, backend: str = "local", *, load_point: bool = True
+    ) -> None:
         # Model attribute options are emitted before every solve so that an
         # option set in one solve does not stick to subsequent solves. When the
         # user did not set an option, the attribute is reset to its default with
@@ -1310,19 +1312,21 @@ class Model(metaclass=ModelConstructor):
                     f"{self.name}.{attr_name} = {_format_model_attr_value(key, value)};"
                 )
 
-        for key, statement in EXECUTION_OPTIONS.items():
-            value = dumped.get(key)
-            if value is None:
-                continue
+        if load_point:
+            self._add_loadpoint(options, backend)
 
-            if key == "loadpoint":
-                if isinstance(value, Path):
-                    value = os.path.abspath(value)
+    def _add_loadpoint(self, options: Options, backend: str = "local") -> None:
+        value = options.loadpoint
+        if value is None:
+            return
 
-                if backend == "engine":
-                    value = os.path.relpath(value, self.container.working_directory)
+        if isinstance(value, Path):
+            value = os.path.abspath(value)
 
-            self.container._add_statement(f"{statement} '{value}';\n")
+        if backend != "local":
+            value = os.path.relpath(value, self.container.working_directory)
+
+        self.container._add_statement(f"{EXECUTION_OPTIONS['loadpoint']} '{value}';\n")
 
     def _create_model_attributes(self) -> list[str]:
         self.container._add_statement("$offListing")
@@ -2032,12 +2036,16 @@ class Model(metaclass=ModelConstructor):
         option_file_number: int,
         scenario: GUSSScenarioDict | None = None,
     ) -> None:
-        self._add_runtime_options(options, backend)
+        self._add_runtime_options(
+            options, backend, load_point=not options.bypass_solver
+        )
         self.container._add_statement(f"option {self.problem} = {solver};")
         self.container._add_statement(f"{self.name}.optFile = {option_file_number};")
         self.container._add_statement(
             self._generate_solve_string(scenario=scenario) + ";\n"
         )
+        if options.bypass_solver:
+            self._add_loadpoint(options, backend)
 
     def solveAsync(
         self,
