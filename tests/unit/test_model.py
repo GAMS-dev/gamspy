@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import math
 import os
+import re
 import tempfile
 import uuid
 import warnings
@@ -1603,6 +1604,7 @@ def test_model_instance():
         "nonlinear": [True, True, False, False],
         "symbol": ["e", "e", "e2", "mod_objective"],
         "level": [2.25, 2.25, 0.0, 1.5],
+        "marginal": [0.0] * 4,
     }
     assert instance.variables.to_dict("list") == {
         "name": ["x(i1)", "x(i2)", "y", "z", "mod_objective_variable"],
@@ -1610,6 +1612,7 @@ def test_model_instance():
         "lower": [0.0, 0.0, 0.0, -math.inf, -math.inf],
         "upper": [math.inf] * 5,
         "level": [0.0, 0.0, 0.0, 1.5, 0.0],
+        "marginal": [0.0] * 5,
         "symbol": ["x", "x", "y", "z", "mod_objective_variable"],
     }
     jacobian = instance.jacobian
@@ -1674,6 +1677,208 @@ def test_model_instance_mcp():
     }
     assert statistics.ranges.loc["bounds", ["min", "max", "ratio"]].isna().all()
     assert "  Bounds range     -" in repr(statistics).splitlines()
+
+
+def test_model_instance_matches():
+    m = gp.Container()
+    i = gp.Set(m, "i", records=["i1", "i2"])
+    v = gp.Variable(m, "v", domain=i, type="positive")
+    w = gp.Variable(m, "w")
+    f = gp.Equation(m, "f", domain=i)
+    f[i] = 2 * v[i] >= 3 * gp.Ord(i)
+    g = gp.Equation(m, "g", definition=w - v["i1"] == gp.Number(1))
+    model = gp.Model(m, "mcp", problem="MCP", matches={f: v}, equations=[g])
+    model.solve()
+
+    instance = model.getModelInstance()
+    assert instance.matches.to_dict("list") == {
+        "equation": ["f(i1)", "f(i2)"],
+        "variable": ["v(i1)", "v(i2)"],
+        "equation_index": [1, 2],
+        "variable_index": [0, 1],
+    }
+    assert instance.equations["marginal"].tolist() == [2.5, 1.5, 3.0]
+
+    x = gp.Variable(m, "x", type="positive")
+    c = gp.Equation(m, "c", definition=x + v["i1"] <= gp.Number(5))
+    model = gp.Model(
+        m,
+        "mpec",
+        problem="MPEC",
+        matches={f: v},
+        equations=[c],
+        sense="min",
+        objective=x + Sum(i, v[i]),
+    )
+    matches = model.getModelInstance().matches
+    assert matches["equation"].tolist() == ["f(i1)", "f(i2)"]
+    assert matches["variable"].tolist() == ["v(i1)", "v(i2)"]
+
+
+@pytest.mark.requires_solvers("nlpec", "conopt")
+def test_rmpec():
+    m = gp.Container()
+    b = gp.Variable(m, "b", type="binary")
+    x = gp.Variable(m, "x", type="positive")
+    y = gp.Variable(m, "y", type="positive")
+    f = gp.Equation(m, "f", definition=x + y >= gp.Number(2))
+    c = gp.Equation(m, "c", definition=x <= 3 * b)
+    model = gp.Model(
+        m,
+        "mod",
+        problem="RMPEC",
+        matches={f: y},
+        equations=[c],
+        sense="min",
+        objective=x + 3 * y + 2 * b,
+    )
+    summary = model.solve()
+    assert summary["Solver"].item() == "NLPEC"
+    assert b.toValue() == pytest.approx(2 / 3)
+    assert model.objective_value == pytest.approx(10 / 3)
+
+    instance = model.getModelInstance()
+    assert instance.matches["variable"].tolist() == ["y"]
+    assert instance.variables["type"].eq("continuous").all()
+
+
+@pytest.mark.parametrize("sense", ["min", "max"])
+def test_model_instance_marginals(sense):
+    m = gp.Container()
+    x = gp.Variable(m, "x", type="positive")
+    y = gp.Variable(m, "y", type="positive")
+    e = gp.Equation(m, "e", definition=x + y >= 4)
+    cost = gp.math.sqr(x) + 9 * y
+    model = gp.Model(
+        m,
+        "mod",
+        equations=[e],
+        problem="NLP",
+        sense=sense,
+        objective=cost if sense == "min" else -cost,
+    )
+    assert model.getModelInstance().status == gp.ModelStatus.NotSolved
+
+    summary = model.solve(solver="conopt")
+    solver = summary["Solver"].item()
+    instance = model.getModelInstance()
+    assert instance.status == model.status == gp.ModelStatus.OptimalLocal
+    assert instance.matches.empty
+
+    sign = 1 if sense == "min" else -1
+    marginals = instance.equations.set_index("name")["marginal"]
+    assert marginals["e"] == pytest.approx(sign * 8)
+
+    # The marginal of a variable is its reduced cost.
+    reduced_cost = instance.objective["coefficient"] - marginals["e"]
+    assert reduced_cost.tolist() == pytest.approx([0, sign])
+    assert instance.variables["marginal"].tolist()[:2] == pytest.approx([0, sign])
+
+    summary = model.solve(solver="conopt")
+    assert summary["Solver"].item() == solver
+
+
+@pytest.mark.requires_solvers("cplex")
+def test_model_instance_no_marginals():
+    m = gp.Container()
+    x = gp.Variable(m, "x", type="integer")
+    e = gp.Equation(m, "e", definition=3 * x >= 4)
+    model = gp.Model(m, "mod", equations=[e], problem="MIP", sense="min", objective=x)
+    assert model.getModelInstance().equations["marginal"].eq(0).all()
+
+    model.solve(solver="cplex")
+    instance = model.getModelInstance()
+    assert instance.equations["marginal"].isna().all()
+    assert instance.variables["marginal"].isna().all()
+
+
+@pytest.mark.requires_solvers("highs")
+def test_model_instance_restores_solver(tmp_path):
+    listing_file = tmp_path / "out.lst"
+    m = gp.Container(options=gp.Options(listing_file=str(listing_file)))
+    x = gp.Variable(m, "x")
+    e = gp.Equation(m, "e", definition=x >= gp.Number(4))
+    model = gp.Model(m, "mod", equations=[e], problem="LP", sense="min", objective=x)
+    model.solve(solver="highs")
+    model.getModelInstance()
+
+    m.addGamsCode("solve mod using lp min x;")
+    assert re.search(r"SOLVER\s+HIGHS", listing_file.read_text())
+
+
+def test_model_instance_restores_solver_after_error():
+    m = gp.Container()
+    x = gp.Variable(m, "x")
+    z = gp.Variable(m, "z")
+    status = gp.Parameter(m, "status")
+    e = gp.Equation(m, "e", definition=gp.math.log(x) >= gp.Number(1))
+    f = gp.Equation(m, "f", definition=gp.math.sqr(z) <= gp.Number(4))
+    invalid = gp.Model(
+        m, "invalid", equations=[e], problem="NLP", sense="min", objective=x
+    )
+    gp.Model(m, "valid", equations=[f], problem="NLP", sense="min", objective=z)
+
+    with pytest.raises(GamspyException):
+        invalid.getModelInstance()
+    m.addGamsCode("solve valid using nlp min z; status = valid.modelStat;")
+    assert status.toValue() == gp.ModelStatus.OptimalLocal.value
+
+    with pytest.raises(GamspyException):
+        invalid.getModelInstance()
+    x.l = 1
+    m.addGamsCode("solve invalid using nlp min x; status = invalid.modelStat;")
+    assert status.toValue() == gp.ModelStatus.OptimalLocal.value
+
+
+def test_model_instance_infeasible_row():
+    m = gp.Container()
+    i = gp.Set(m, "i", records=["i1", "i2"])
+    p = gp.Parameter(m, "p", domain=i, records=[("i1", 1)])
+    x = gp.Variable(m, "x", domain=i)
+    e = gp.Equation(m, "e", domain=i)
+    e[i] = p[i] * x[i] >= 7
+    model = gp.Model(
+        m, "mod", equations=[e], problem="LP", sense="min", objective=Sum(i, x[i])
+    )
+    with pytest.raises(GamspyException, match=r"e\(i2\)\.\.  0 =G= 7"):
+        model.getModelInstance()
+
+
+def test_model_instance_evaluation_errors():
+    m = gp.Container()
+    i = gp.Set(m, "i", records=range(8))
+    x = gp.Variable(m, "x", domain=i)
+    y = gp.Variable(m, "y")
+    y.l = 1
+    e = gp.Equation(m, "e", domain=i)
+    e[i] = gp.math.log(x[i]) >= 1
+    f = gp.Equation(m, "f", definition=1 / y >= 2)
+    model = gp.Model(
+        m, "mod", equations=[e, f], problem="NLP", sense="min", objective=Sum(i, x[i])
+    )
+
+    with pytest.raises(GamspyException) as error:
+        model.getModelInstance()
+    message = str(error.value)
+    assert "log: FUNC SINGULAR: x = 0\n" in message
+    assert "Equations: e(0), e(1), e(2), e(3), e(4), and 3 more\n" in message
+    assert error.value.return_code == 3
+
+    with pytest.raises(GamspyException, match="Return code 3"):
+        model.getModelInstance(gp.Options(write_listing_file=False))
+
+    with pytest.raises(GamspyException, match=r"nonexistent\.gdx"):
+        model.getModelInstance(gp.Options(loadpoint="nonexistent.gdx"))
+
+    x.lo[i] = 0.1
+    y.l = 0
+    with pytest.raises(GamspyException, match=r"cannot be evaluated") as error:
+        model.getModelInstance()
+    assert "division by zero (0)\n" in str(error.value)
+    assert "Equations:" not in str(error.value)
+
+    y.l = 1
+    assert len(model.getModelInstance().equations) == 10
 
 
 def test_model_instance_names():

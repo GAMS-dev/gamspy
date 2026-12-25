@@ -1,0 +1,1 @@
+Extend ModelInstance with marginals, the status of the last solve and the matches of MCP and MPEC models, and explain evaluation errors in Model.getModelInstance.

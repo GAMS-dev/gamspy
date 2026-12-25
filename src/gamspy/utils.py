@@ -104,6 +104,9 @@ def getDefaultSolvers(
         problem, solver = line.split()
         defaults[problem] = solver
 
+    # The capabilities file of gamspy_base has no default for RMPEC.
+    defaults.setdefault("RMPEC", "NLPEC")
+
     _defaults[system_directory] = defaults
     return defaults
 
