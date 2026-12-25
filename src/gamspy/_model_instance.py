@@ -1,10 +1,12 @@
 from __future__ import annotations
 
+import ctypes
 import math
 import os
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from typing import TYPE_CHECKING
 
+import numpy as np
 import pandas as pd
 from gams.core.cfg import GMS_SSSIZE
 from gams.core.gev import (
@@ -18,8 +20,8 @@ from gams.core.gmo import (
     doubleArray,
     gmoCreateD,
     gmoFree,
+    gmoGetEquL,
     gmoGetEquNameOne,
-    gmoGetEquOrderOne,
     gmoGetEquType,
     gmoGetIndicatorMap,
     gmoGetMatrixRow,
@@ -34,8 +36,9 @@ from gams.core.gmo import (
     gmoMinfSet,
     gmoN,
     gmoNZ,
+    gmoObjReform,
+    gmoObjRow,
     gmoObjVar,
-    gmoorder_L,
     gmoPinfSet,
     gmoRegisterEnvironment,
     intArray,
@@ -51,22 +54,20 @@ from gams.core.opt import (
 )
 
 from gamspy._backend.backend import backend_factory
+from gamspy._model_instance_statistics import ModelStatistics, compute_statistics
 from gamspy.exceptions import GamspyException
 
 if TYPE_CHECKING:
-    from gamspy import Container, Model
+    from gamspy import Container, Model, Sense
     from gamspy._options import Options
 
-EQUATION_TYPES = ["=E=", "=G=", "=L=", "=N=", "=X=", "=C=", "=B="]
-VARIABLE_TYPES = [
-    "continuous",
-    "binary",
-    "integer",
-    "sos1",
-    "sos2",
-    "semicont",
-    "semiint",
-]
+EQUATION_TYPES = np.array(
+    ["=E=", "=G=", "=L=", "=N=", "=X=", "=C=", "=B="], dtype=object
+)
+VARIABLE_TYPES = np.array(
+    ["continuous", "binary", "integer", "sos1", "sos2", "semicont", "semiint"],
+    dtype=object,
+)
 
 
 @dataclass(eq=False)
@@ -77,17 +78,30 @@ class ModelInstance:
     Attributes
     ----------
     equations : pd.DataFrame
-        One row per generated equation with columns name, type, rhs, and nonlinear.
+        One row per generated equation with columns name, type, rhs, nonlinear, symbol,
+        and level. The level is the value of the left-hand side at the current levels of
+        the variables. Constant terms are part of the rhs.
     variables : pd.DataFrame
-        One row per generated variable with columns name, type, lower, upper, and level.
+        One row per generated variable with columns name, type, lower, upper, level,
+        and symbol.
     jacobian : pd.DataFrame
-        One row per nonzero with columns equation, variable, coefficient, and nonlinear.
-        The coefficient of a nonlinear entry is its derivative at the current level values.
+        One row per nonzero with columns equation, variable, coefficient, nonlinear,
+        equation_index, and variable_index. The coefficient of a nonlinear entry is its
+        derivative at the current level values. The indices are the positions of the
+        equation and the variable in equations and variables.
     indicators : pd.DataFrame
         One row per native indicator constraint with columns equation, variable, and value.
         The equation is enforced only when the binary variable equals the value.
     objective_variable : str | None
         Name of the objective variable, if the model has one.
+    objective : pd.DataFrame
+        The objective as a function of the other variables. One row per variable with
+        columns variable, coefficient, nonlinear, and variable_index. Constant terms are
+        not included. The objective variable is substituted only if it is free and
+        appears linearly in exactly one equation, which is an equality. Otherwise, it is
+        the only row.
+    sense : Sense | None
+        Sense of the optimization, or None if objective is empty.
     """
 
     equations: pd.DataFrame
@@ -95,12 +109,67 @@ class ModelInstance:
     jacobian: pd.DataFrame
     indicators: pd.DataFrame
     objective_variable: str | None
+    objective: pd.DataFrame = field(default_factory=pd.DataFrame)
+    sense: Sense | None = None
+
+    # Positions of the objective variable and the equation that defines it, if the
+    # variable can be substituted.
+    _substituted_equations: list[int] = field(default_factory=list)
+    _substituted_variables: list[int] = field(default_factory=list)
 
     def __repr__(self) -> str:
         return (
             f"ModelInstance(equations={len(self.equations)}, "
             f"variables={len(self.variables)}, nonzeros={len(self.jacobian)})"
         )
+
+    def statistics(self, *, include_nonlinear: bool = False) -> ModelStatistics:
+        """
+        Summarizes the size and the coefficient ranges of the model instance.
+
+        The equation that defines the objective is reported as the objective instead of
+        as an equation if the objective variable can be substituted.
+
+        Parameters
+        ----------
+        include_nonlinear : bool, optional
+            Whether the ranges contain the coefficients of nonlinear entries, which
+            change with the levels of the variables. By default False.
+
+        Returns
+        -------
+        ModelStatistics
+
+        Examples
+        --------
+        >>> import gamspy as gp
+        >>> m = gp.Container()
+        >>> i = gp.Set(m, "i", records=["i1", "i2"])
+        >>> p = gp.Parameter(m, "p", domain=i, records=[("i1", 2), ("i2", 3000)])
+        >>> x = gp.Variable(m, "x", domain=i, type="positive")
+        >>> x.up[i] = 100
+        >>> e = gp.Equation(m, "e", domain=i)
+        >>> e[i] = p[i] * x[i] >= 5
+        >>> model = gp.Model(m, "test", equations=[e], problem="LP", sense="MIN", objective=gp.Sum(i, x[i]))
+        >>> statistics = model.getModelInstance().statistics()
+        >>> statistics
+        ModelStatistics
+          Equations        2 (0 nonlinear)
+          Variables        2 (0 discrete, 0 fixed, 0 free)
+          Nonzeros         2 (0 nonlinear)
+          Objective        2 nonzeros (0 nonlinear)
+          Matrix range     [2e+00, 3e+03]
+          Objective range  [1e+00, 1e+00]
+          RHS range        [5e+00, 5e+00]
+          Bounds range     [1e+02, 1e+02]
+          Row scale range  [5e+00, 3e+03]
+        >>> statistics.equations
+            name symbol  count     min     max  ratio  row_scale
+        0  e(i1)      e      1     2.0     2.0    1.0        5.0
+        1  e(i2)      e      1  3000.0  3000.0    1.0     3000.0
+
+        """
+        return compute_statistics(self, include_nonlinear)
 
 
 def get_control_file(container: Container) -> str:
@@ -145,7 +214,10 @@ def generate_model_instance(model: Model, options: Options) -> ModelInstance:
     model._add_runtime_options(options)
     container._add_statement(f"{model.name}.justScrDir = 1;")
     container._add_statement(f"{model.name}.dictFile = 1;")
+    sense = model.sense
     container._add_statement(model._generate_solve_string() + ";")
+    # The solve string replaces FEASIBILITY with MIN.
+    model.sense = sense
 
     with options._temporary_extra_options({"solvercntr": control_file}):
         backend_factory(container, options, output=container.output).run()
@@ -160,11 +232,40 @@ def generate_model_instance(model: Model, options: Options) -> ModelInstance:
         gmoPinfSet(gmo, math.inf)
         gmoMinfSet(gmo, -math.inf)
 
-        return _read_instance(gmo, opt)
+        instance = _read_instance(gmo, opt)
     finally:
         if opt is not None:
             optFree(opt)
         free_handles(gmo, gev)
+
+    if not instance.objective.empty:
+        instance.sense = sense
+
+    # The equations that make GAMS generate the binary variables of native indicators
+    # always hold and are not written by the user.
+    generation_equations = [
+        equation._indicator[3].name
+        for equation in model._indicator_equations
+        if equation._indicator is not None
+    ]
+    if generation_equations:
+        _drop_equations(instance, generation_equations)
+
+    return instance
+
+
+def _drop_equations(instance: ModelInstance, symbols: list[str]) -> None:
+    keep = ~instance.equations["symbol"].isin(symbols).to_numpy()
+    positions = np.cumsum(keep) - 1
+
+    jacobian = instance.jacobian[keep[instance.jacobian["equation_index"]]]
+    instance.jacobian = jacobian.assign(
+        equation_index=positions[jacobian["equation_index"]]
+    ).reset_index(drop=True)
+    instance.equations = instance.equations[keep].reset_index(drop=True)
+    instance._substituted_equations = positions[
+        instance._substituted_equations
+    ].tolist()
 
 
 def _create_indicator_options(system_directory: str, indicators: list[str]) -> object:
@@ -207,6 +308,16 @@ def _read_indicators(
     )
 
 
+def _to_numpy(array: doubleArray | intArray, size: int) -> np.ndarray:
+    ctype = ctypes.c_double if isinstance(array, doubleArray) else ctypes.c_int
+    buffer = (ctype * size).from_address(int(array.cast()))
+    return np.ctypeslib.as_array(buffer).copy()
+
+
+def _symbol_names(names: list[str]) -> list[str]:
+    return [name.partition("(")[0] for name in names]
+
+
 def _read_instance(gmo: object, opt: object | None) -> ModelInstance:
     m, n, nz = gmoM(gmo), gmoN(gmo), gmoNZ(gmo)
 
@@ -214,16 +325,32 @@ def _read_instance(gmo: object, opt: object | None) -> ModelInstance:
     equation_names = [gmoGetEquNameOne(gmo, i) for i in range(m)]
     variable_names = [gmoGetVarNameOne(gmo, j) for j in range(n)]
 
+    row_start = intArray(m + 1)
+    column_index = intArray(nz)
+    values = doubleArray(nz)
+    nonlinear = intArray(nz)
+    if gmoGetMatrixRow(gmo, row_start, column_index, values, nonlinear) != 0:
+        raise GamspyException("Could not read the matrix of the model instance")
+    row_starts = _to_numpy(row_start, m + 1)
+    rows = np.repeat(np.arange(m), np.diff(row_starts))
+    columns = _to_numpy(column_index, nz).astype(np.int64)
+    coefficients = _to_numpy(values, nz)
+    is_nonlinear = _to_numpy(nonlinear, nz) != 0
+
     equation_types = intArray(m)
     rhs = doubleArray(m)
+    equation_level = doubleArray(m)
     gmoGetEquType(gmo, equation_types)
     gmoGetRhs(gmo, rhs)
+    gmoGetEquL(gmo, equation_level)
     equations = pd.DataFrame(
         {
             "name": equation_names,
-            "type": [EQUATION_TYPES[equation_types[i]] for i in range(m)],
-            "rhs": [rhs[i] for i in range(m)],
-            "nonlinear": [gmoGetEquOrderOne(gmo, i) > gmoorder_L for i in range(m)],
+            "type": EQUATION_TYPES[_to_numpy(equation_types, m)],
+            "rhs": _to_numpy(rhs, m),
+            "nonlinear": np.bincount(rows[is_nonlinear], minlength=m) > 0,
+            "symbol": _symbol_names(equation_names),
+            "level": _to_numpy(equation_level, m),
         }
     )
 
@@ -238,33 +365,76 @@ def _read_instance(gmo: object, opt: object | None) -> ModelInstance:
     variables = pd.DataFrame(
         {
             "name": variable_names,
-            "type": [VARIABLE_TYPES[variable_types[j]] for j in range(n)],
-            "lower": [lower[j] for j in range(n)],
-            "upper": [upper[j] for j in range(n)],
-            "level": [level[j] for j in range(n)],
+            "type": VARIABLE_TYPES[_to_numpy(variable_types, n)],
+            "lower": _to_numpy(lower, n),
+            "upper": _to_numpy(upper, n),
+            "level": _to_numpy(level, n),
+            "symbol": _symbol_names(variable_names),
         }
     )
 
-    row_start = intArray(m + 1)
-    column_index = intArray(nz)
-    values = doubleArray(nz)
-    nonlinear = intArray(nz)
-    gmoGetMatrixRow(gmo, row_start, column_index, values, nonlinear)
-    rows = [i for i in range(m) for _ in range(row_start[i], row_start[i + 1])]
     jacobian = pd.DataFrame(
         {
-            "equation": [equation_names[i] for i in rows],
-            "variable": [variable_names[column_index[k]] for k in range(nz)],
-            "coefficient": [values[k] for k in range(nz)],
-            "nonlinear": [nonlinear[k] != 0 for k in range(nz)],
+            "equation": equations["name"].array[rows],
+            "variable": variables["name"].array[columns],
+            "coefficient": coefficients,
+            "nonlinear": is_nonlinear,
+            "equation_index": rows,
+            "variable_index": columns,
         }
     )
 
+    objective_variable = None
+    objective_columns = np.empty(0, dtype=np.int64)
+    objective_coefficients = np.empty(0)
+    objective_nonlinear = np.empty(0, dtype=bool)
+    substituted_equations, substituted_variables = [], []
     objective_index = gmoObjVar(gmo)
-    objective_variable = (
-        variable_names[objective_index] if 0 <= objective_index < n else None
+    if 0 <= objective_index < n:
+        objective_variable = variable_names[objective_index]
+        # GMO does not substitute the objective variable if it is the only variable, e.g.
+        # because the conditions of the other equations exclude all of their elements.
+        is_only_variable = (
+            n == 1
+            and nz == 1
+            and coefficients[0] != 0
+            and not is_nonlinear[0]
+            and equations.loc[rows[0], "type"] == "=E="
+            and variables.loc[0, "lower"] == -math.inf
+            and variables.loc[0, "upper"] == math.inf
+        )
+        if gmoObjReform(gmo) or is_only_variable:
+            # Solve the objective row for the objective variable.
+            objective_row = gmoObjRow(gmo)
+            entries = slice(row_starts[objective_row], row_starts[objective_row + 1])
+            others = columns[entries] != objective_index
+            pivot = coefficients[entries][~others]
+            objective_columns = columns[entries][others]
+            objective_coefficients = -coefficients[entries][others] / pivot
+            objective_nonlinear = is_nonlinear[entries][others]
+            substituted_equations = [objective_row]
+            substituted_variables = [objective_index]
+        else:
+            objective_columns = np.array([objective_index])
+            objective_coefficients = np.ones(1)
+            objective_nonlinear = np.zeros(1, dtype=bool)
+
+    objective = pd.DataFrame(
+        {
+            "variable": variables["name"].array[objective_columns],
+            "coefficient": objective_coefficients,
+            "nonlinear": objective_nonlinear,
+            "variable_index": objective_columns,
+        }
     )
 
-    indicators = _read_indicators(gmo, opt, equation_names, variable_names)
-
-    return ModelInstance(equations, variables, jacobian, indicators, objective_variable)
+    return ModelInstance(
+        equations=equations,
+        variables=variables,
+        jacobian=jacobian,
+        indicators=_read_indicators(gmo, opt, equation_names, variable_names),
+        objective_variable=objective_variable,
+        objective=objective,
+        _substituted_equations=substituted_equations,
+        _substituted_variables=substituted_variables,
+    )

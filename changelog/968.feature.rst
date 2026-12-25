@@ -1,0 +1,1 @@
+Add ModelInstance.statistics to summarize the size and coefficient ranges of a model instance, extend ModelInstance with the objective function, its sense, symbol names, equation levels and matrix indices, and speed up reading large instances.

@@ -47,6 +47,10 @@ Model
    :members:
    :show-inheritance:
 
+.. autoclass:: gamspy._model_instance_statistics.ModelStatistics
+   :members:
+   :show-inheritance:
+
 .. autoclass:: gamspy.FeasibilityRelaxation
    :members:
    :show-inheritance:
