@@ -778,7 +778,7 @@ A GAMSPy model is written algebraically, e.g. ``supply[i] = Sum(j, x[i, j]) <= a
 GAMS generates the *model instance* (see :ref:`whatisgamspy`): every indexed equation and variable is expanded into
 scalar rows and columns, sums are unrolled, conditions are evaluated, and the parameters are replaced by their current values.
 :meth:`getModelInstance <gamspy.Model.getModelInstance>` generates this instance without solving it and returns it as a
-:meth:`ModelInstance <gamspy.ModelInstance>` that holds four pandas DataFrames.
+:meth:`ModelInstance <gamspy.ModelInstance>` that holds pandas DataFrames.
 
 It answers questions such as "did my condition remove the rows I expected?", "does this new bound actually reach the model?",
 or "what changed in the model after I updated the data?", without reading a listing file or calling a solver. The tabular
@@ -820,41 +820,46 @@ Take the transport model with two plants ``i`` and three markets ``j``: ::
 
     In [2]: instance.equations
     Out[2]:
-                      name type    rhs  nonlinear
-    0      supply(seattle)  =L=  350.0      False
-    1    supply(san-diego)  =L=  600.0      False
-    2     demand(new-york)  =G=  325.0      False
-    3      demand(chicago)  =G=  300.0      False
-    4       demand(topeka)  =G=  275.0      False
-    5  transport_objective  =E=    0.0      False
+                      name type    rhs  nonlinear               symbol  level
+    0      supply(seattle)  =L=  350.0      False               supply    0.0
+    1    supply(san-diego)  =L=  600.0      False               supply    0.0
+    2     demand(new-york)  =G=  325.0      False               demand    0.0
+    3      demand(chicago)  =G=  300.0      False               demand    0.0
+    4       demand(topeka)  =G=  275.0      False               demand    0.0
+    5  transport_objective  =E=    0.0      False  transport_objective    0.0
 
     In [3]: instance.variables
     Out[3]:
-                               name        type  lower  upper  level
-    0           x(seattle,new-york)  continuous    0.0    inf    0.0
-    1            x(seattle,chicago)  continuous    0.0    inf    0.0
-    2             x(seattle,topeka)  continuous    0.0    inf    0.0
-    3         x(san-diego,new-york)  continuous    0.0    inf    0.0
-    4          x(san-diego,chicago)  continuous    0.0    inf    0.0
-    5           x(san-diego,topeka)  continuous    0.0    inf    0.0
-    6  transport_objective_variable  continuous   -inf    inf    0.0
+                               name        type  lower  upper  level                        symbol
+    0           x(seattle,new-york)  continuous    0.0    inf    0.0                             x
+    1            x(seattle,chicago)  continuous    0.0    inf    0.0                             x
+    2             x(seattle,topeka)  continuous    0.0    inf    0.0                             x
+    3         x(san-diego,new-york)  continuous    0.0    inf    0.0                             x
+    4          x(san-diego,chicago)  continuous    0.0    inf    0.0                             x
+    5           x(san-diego,topeka)  continuous    0.0    inf    0.0                             x
+    6  transport_objective_variable  continuous   -inf    inf    0.0  transport_objective_variable
 
     In [4]: instance.jacobian[instance.jacobian.equation == "demand(chicago)"]
     Out[4]:
-              equation              variable  coefficient  nonlinear
-    8  demand(chicago)    x(seattle,chicago)          1.0      False
-    9  demand(chicago)  x(san-diego,chicago)          1.0      False
+              equation              variable  coefficient  nonlinear  equation_index  variable_index
+    8  demand(chicago)    x(seattle,chicago)          1.0      False               3               1
+    9  demand(chicago)  x(san-diego,chicago)          1.0      False               3               4
 
 The DataFrames contain the following columns:
 
 =============== ==================================================================================================
 DataFrame       Columns
 =============== ==================================================================================================
-``equations``   ``name``, ``type`` (``=E=``, ``=G=``, ``=L=``, ``=N=``, ``=X=``, ``=C=``, ``=B=``), ``rhs``, and
-                ``nonlinear``, which is ``True`` if the row has at least one nonlinear term.
+``equations``   ``name``, ``type`` (``=E=``, ``=G=``, ``=L=``, ``=N=``, ``=X=``, ``=C=``, ``=B=``), ``rhs``,
+                ``nonlinear``, which is ``True`` if the row has at least one nonlinear term, ``symbol``, and
+                ``level``, which is the value of the left-hand side at the current levels of the variables.
 ``variables``   ``name``, ``type`` (``continuous``, ``binary``, ``integer``, ``sos1``, ``sos2``, ``semicont``,
-                ``semiint``), ``lower``, ``upper``, and ``level``.
-``jacobian``    One row per nonzero coefficient: ``equation``, ``variable``, ``coefficient``, and ``nonlinear``.
+                ``semiint``), ``lower``, ``upper``, ``level``, and ``symbol``.
+``jacobian``    One row per nonzero coefficient: ``equation``, ``variable``, ``coefficient``, ``nonlinear``,
+                ``equation_index``, and ``variable_index``. The indices are positions in ``equations`` and
+                ``variables``.
+``objective``   One row per variable of the objective function: ``variable``, ``coefficient``, ``nonlinear``, and
+                ``variable_index``.
 ``indicators``  One row per native indicator constraint: ``equation``, ``variable``, and ``value``. The equation
                 is enforced only when the binary ``variable`` equals ``value``.
 =============== ==================================================================================================
@@ -867,8 +872,8 @@ The model instance reflects the data at the time of the call. For example, to ch
 
     In [7]: variables[variables.name == "x(seattle,chicago)"]
     Out[7]:
-                     name        type  lower  upper  level
-    1  x(seattle,chicago)  continuous    0.0    0.0    0.0
+                     name        type  lower  upper  level symbol
+    1  x(seattle,chicago)  continuous    0.0    0.0    0.0      x
 
 Since the instance is plain pandas, two instances can be compared with the usual pandas tools. The following
 example shows which right-hand sides change if the demand in Chicago drops to zero: ::
@@ -891,6 +896,15 @@ Things to keep in mind when reading a model instance:
 - If the objective is an expression or a variable that is not free, GAMSPy adds an objective equation and an objective variable to the model, so they appear
   in the instance as well. :meth:`ModelInstance.objective_variable <gamspy.ModelInstance>` holds the name of the objective
   variable. For models without an objective, such as MCP or CNS, it is ``None``.
+- ``objective`` expresses the objective without the objective variable, and ``sense`` is its optimization sense. The objective
+  variable is substituted only if it is free and appears linearly in exactly one equation, which is an equality. Otherwise,
+  e.g. in a minimax model with ``z >= ...`` equations, ``objective`` holds only that variable with the coefficient ``1``. Constant
+  terms are not included. If ``objective`` is empty, ``sense`` is ``None``.
+- Levels outside of the bounds of a variable are projected onto the bounds in the instance, except for semicontinuous variables.
+  The records of the variable do not change.
+- With ``Options(enable_scaling=True)``, the instance is scaled with the ``scale`` attributes of the variables and equations.
+- For each :meth:`native indicator constraint <gamspy.formulations.indicator>`, GAMSPy adds an equation that makes GAMS generate the
+  binary variable. It always holds and is not part of the instance, but :attr:`num_equations <gamspy.Model.num_equations>` counts it.
 - Positive, negative, and free variables are all ``continuous`` in the instance. They differ only in their ``lower`` and ``upper`` bounds.
 - A variable appears in the instance only if it appears in at least one generated equation, and an equation row is generated
   only for the domain elements that pass its conditions.
@@ -900,6 +914,81 @@ Things to keep in mind when reading a model instance:
   :meth:`FileFormat.GAMS <gamspy.FileFormat>` to see it in scalar form.
 - Generating the instance takes about as long as the generation step of a :meth:`solve <gamspy.Model.solve>`, so for large
   models it is not free. It is only available for the local backend.
+
+Coefficient Statistics
+----------------------
+
+Coefficients that differ by many orders of magnitude are a common cause of slow solves, wrong infeasible statuses, and solutions
+that violate the constraints. :meth:`ModelInstance.statistics <gamspy.ModelInstance.statistics>` summarizes the size of the
+instance and its coefficient ranges before you hand the model to a solver. Let us go back to the original data and extend the
+model with a decision to open a plant, using a big-M constraint: ::
+
+    y = gp.Variable(m, "y", domain=i, type="binary")
+    link = gp.Equation(m, "link", domain=i)
+    link[i] = gp.Sum(j, x[i, j]) <= 1e7 * y[i]
+    transport = gp.Model(
+        m,
+        "transport_open",
+        equations=[supply, demand, link],
+        problem="MIP",
+        sense="min",
+        objective=gp.Sum((i, j), c[i, j] * x[i, j]) + gp.Sum(i, 50 * y[i]),
+    )
+
+    statistics = transport.getModelInstance().statistics()
+
+::
+
+    In [13]: statistics
+    Out[13]:
+    ModelStatistics
+      Equations        7 (0 nonlinear)
+      Variables        8 (2 discrete, 0 fixed, 0 free)
+      Nonzeros         20 (0 nonlinear)
+      Objective        8 nonzeros (0 nonlinear)
+      Matrix range     [1e+00, 1e+07]
+      Objective range  [1e-01, 5e+01]
+      RHS range        [3e+02, 6e+02]
+      Bounds range     [1e+00, 1e+00]
+      Row scale range  [3e+02, 1e+07]
+
+The matrix range spans seven orders of magnitude. ``statistics.symbols`` shows which part of the model is responsible: ::
+
+    In [14]: statistics.symbols
+    Out[14]:
+                       count  positive  negative         min         max  ratio
+    equation variable
+    supply   x             6         6         0         1.0         1.0    1.0
+    demand   x             6         6         0         1.0         1.0    1.0
+    link     x             6         6         0         1.0         1.0    1.0
+             y             2         0         2  10000000.0  10000000.0    1.0
+
+The capacity of a plant is a sufficient big-M, which brings the range down to three orders of magnitude: ::
+
+    In [15]: link[i] = gp.Sum(j, x[i, j]) <= a[i] * y[i]
+
+    In [16]: transport.getModelInstance().statistics().ranges
+    Out[16]:
+               count      min    max       ratio
+    matrix        20    1.000  600.0  600.000000
+    objective      8    0.126   50.0  396.825397
+    rhs            5  275.000  600.0    2.181818
+    bounds         2    1.000    1.0    1.000000
+    row_scale      7  275.000  600.0    2.181818
+
+To find individual rows and columns, sort ``statistics.equations`` or ``statistics.variables``, for example with
+``statistics.equations.nlargest(5, "ratio")``. Their index matches the index of ``equations`` and ``variables`` in the instance.
+
+- All ranges are computed over absolute values and skip zeros and infinities.
+- The equation that defines the objective is reported as the objective and not as an equation if the objective variable can be
+  substituted.
+- Coefficients of nonlinear entries are left out of the ranges since they change with the levels of the variables. Use
+  ``statistics(include_nonlinear=True)`` to include them. A ``count`` of zero in ``statistics.symbols`` means that all entries are
+  nonlinear or zero.
+- The row scale of an equation is the largest of its absolute right-hand side and its absolute coefficients, each multiplied by
+  ``max(1, abs(level))`` of the variable. Nonlinear entries are always included. It shows how large the terms of an equation are at the
+  current levels, so it is most useful after a solve: an absolute feasibility tolerance of ``1e-6`` is hard to satisfy if the terms are
+  around ``1e10``.
 
 Converting A Model To A Scalar Format
 =====================================

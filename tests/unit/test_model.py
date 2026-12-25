@@ -1601,6 +1601,8 @@ def test_model_instance():
         "type": ["=G=", "=G=", "=L=", "=E="],
         "rhs": [5.0, 5.0, 4.0, 0.0],
         "nonlinear": [True, True, False, False],
+        "symbol": ["e", "e", "e2", "mod_objective"],
+        "level": [2.25, 2.25, 0.0, 1.5],
     }
     assert instance.variables.to_dict("list") == {
         "name": ["x(i1)", "x(i2)", "y", "z", "mod_objective_variable"],
@@ -1608,6 +1610,7 @@ def test_model_instance():
         "lower": [0.0, 0.0, 0.0, -math.inf, -math.inf],
         "upper": [math.inf] * 5,
         "level": [0.0, 0.0, 0.0, 1.5, 0.0],
+        "symbol": ["x", "x", "y", "z", "mod_objective_variable"],
     }
     jacobian = instance.jacobian
     assert len(jacobian) == 10
@@ -1616,6 +1619,15 @@ def test_model_instance():
         "variable": ["x(i1)", "z"],
         "coefficient": [2.0, 3.0],
         "nonlinear": [False, True],
+        "equation_index": [0, 0],
+        "variable_index": [0, 3],
+    }
+    assert instance.sense == gp.Sense.MIN
+    assert instance.objective.to_dict("list") == {
+        "variable": ["x(i1)", "x(i2)", "y", "z"],
+        "coefficient": [1.0] * 4,
+        "nonlinear": [False] * 4,
+        "variable_index": [0, 1, 2, 3],
     }
 
     with pytest.raises(ValidationError, match=r"The model is not solved yet"):
@@ -1641,12 +1653,27 @@ def test_model_instance_mcp():
     instance = model.getModelInstance()
     assert instance.objective_variable is None
     assert instance.indicators.empty
+    assert instance.objective.empty
+    assert instance.sense is None
     assert instance.jacobian.to_dict("list") == {
         "equation": ["f"],
         "variable": ["v"],
         "coefficient": [1.0],
         "nonlinear": [False],
+        "equation_index": [0],
+        "variable_index": [0],
     }
+
+    statistics = instance.statistics()
+    assert statistics.ranges["count"].to_dict() == {
+        "matrix": 1,
+        "objective": 0,
+        "rhs": 1,
+        "bounds": 0,
+        "row_scale": 1,
+    }
+    assert statistics.ranges.loc["bounds", ["min", "max", "ratio"]].isna().all()
+    assert "  Bounds range     -" in repr(statistics).splitlines()
 
 
 def test_model_instance_names():
@@ -1677,7 +1704,8 @@ def test_model_instance_indicators():
         objective=Sum([i, j], x[i, j]),
     )
 
-    indicators = model.getModelInstance().indicators
+    instance = model.getModelInstance()
+    indicators = instance.indicators
     off_name = off.equations_created["indicator"].name
     on_name = on.equations_created["indicator"].name
     assert indicators.to_dict("list") == {
@@ -1695,9 +1723,255 @@ def test_model_instance_indicators():
         "value": [0] * 4 + [1] * 4,
     }
 
+    equations, jacobian = instance.equations, instance.jacobian
+    assert equations["symbol"].unique().tolist() == [off_name, on_name, "mod_objective"]
+    assert equations.index.tolist() == list(range(9))
+    names = equations["name"].to_numpy()[jacobian["equation_index"]]
+    assert names.tolist() == jacobian["equation"].tolist()
+    assert "b(i1)" in instance.variables["name"].tolist()
+
+    statistics = instance.statistics()
+    assert statistics.counts["equations"] == 8
+    assert statistics.symbols.index.tolist() == [(off_name, "x"), (on_name, "x")]
+
     b.fx["i1"] = 1
     with pytest.raises(ValidationError, match="hold_fixed_variables"):
         model.getModelInstance(gp.Options(hold_fixed_variables=True))
+
+
+def test_model_instance_objective():
+    m = gp.Container()
+    x = gp.Variable(m, "x")
+    y = gp.Variable(m, "y")
+    y.l = 3
+    z = gp.Variable(m, "z")
+    e = gp.Equation(m, "e", definition=x + y <= 4)
+    cost = gp.Equation(m, "cost")
+    cost[...] = 2 * z == 6 * x + gp.math.sqr(y) + 10
+    model = gp.Model(
+        m, "mod", equations=[e, cost], problem="NLP", sense="max", objective=z
+    )
+
+    instance = model.getModelInstance()
+    assert instance.objective_variable == "z"
+    assert instance.sense == gp.Sense.MAX
+    assert instance.objective.to_dict("list") == {
+        "variable": ["x", "y"],
+        "coefficient": [3.0, 3.0],
+        "nonlinear": [False, True],
+        "variable_index": [0, 1],
+    }
+    statistics = instance.statistics()
+    assert statistics.equations["name"].tolist() == ["e"]
+    assert statistics.variables["name"].tolist() == ["x", "y"]
+    assert statistics.counts["nonlinear_objective_nonzeros"] == 1
+
+    z.up = 100
+    instance = model.getModelInstance()
+    assert instance.objective.to_dict("list") == {
+        "variable": ["z"],
+        "coefficient": [1.0],
+        "nonlinear": [False],
+        "variable_index": [2],
+    }
+    assert instance.statistics().equations["name"].tolist() == ["e", "cost"]
+
+
+def test_model_instance_feasibility():
+    m = gp.Container()
+    x = gp.Variable(m, "x")
+    e = gp.Equation(m, "e", definition=x <= 4)
+    model = gp.Model(m, "mod", equations=[e], problem="LP")
+
+    instance = model.getModelInstance()
+    assert model.sense == gp.Sense.FEASIBILITY
+    assert instance.objective.empty
+    assert instance.sense is None
+
+    model.solve()
+    assert model.getModelInstance().sense is None
+
+
+def test_model_instance_no_rows():
+    m = gp.Container()
+    i = gp.Set(m, "i", records=["i1", "i2"])
+    q = gp.Parameter(m, "q", domain=i)
+    x = gp.Variable(m, "x", domain=i)
+    e = gp.Equation(m, "e", domain=i)
+    e[i].where[q[i]] = x[i] <= 5
+    model = gp.Model(m, "mod", equations=[e], problem="LP")
+
+    instance = model.getModelInstance()
+    assert instance.equations["name"].tolist() == ["mod_objective"]
+    assert instance.objective.empty
+    assert instance.sense is None
+
+    statistics = instance.statistics()
+    assert statistics.counts.eq(0).all()
+    assert statistics.ranges["count"].eq(0).all()
+    assert statistics.symbols.empty
+    assert statistics.equations.empty
+
+
+def test_model_instance_minimax():
+    m = gp.Container()
+    x = gp.Variable(m, "x", type="positive")
+    z = gp.Variable(m, "z")
+    e = gp.Equation(m, "e", definition=z >= 100 - 2 * x)
+    model = gp.Model(m, "mod", equations=[e], problem="LP", sense="min", objective=z)
+
+    instance = model.getModelInstance()
+    assert instance.objective["variable"].tolist() == ["z"]
+    assert instance.statistics().equations["name"].tolist() == ["e"]
+
+
+def test_model_instance_statistics_row_scale():
+    m = gp.Container()
+    x = gp.Variable(m, "x")
+    y = gp.Variable(m, "y")
+    x.l = -1000
+    e = gp.Equation(m, "e", definition=3 * x + y <= 7)
+    f = gp.Equation(m, "f", definition=5 * y >= -9)
+    model = gp.Model(
+        m, "mod", equations=[e, f], problem="LP", sense="min", objective=x + y
+    )
+    instance = model.getModelInstance()
+    before = instance.statistics()
+    assert before.equations["row_scale"].tolist() == [3000.0, 9.0]
+
+    instance.equations = instance.equations.sort_values("rhs")
+    instance.variables = instance.variables.sort_values("level", ascending=False)
+    after = instance.statistics()
+    assert after.equations.equals(before.equations)
+    assert after.variables.equals(before.variables)
+    assert after.symbols.equals(before.symbols)
+
+
+def test_model_instance_scaling():
+    m = gp.Container()
+    x = gp.Variable(m, "x")
+    e = gp.Equation(m, "e", definition=1000 * x <= 500)
+    x.scale = 10
+    e.scale = 100
+    model = gp.Model(m, "mod", equations=[e], problem="LP", sense="max", objective=x)
+
+    ranges = model.getModelInstance().statistics().ranges
+    assert ranges["max"][["matrix", "rhs"]].tolist() == [1000.0, 500.0]
+
+    options = gp.Options(enable_scaling=True)
+    ranges = model.getModelInstance(options).statistics().ranges
+    assert ranges["max"][["matrix", "rhs"]].tolist() == [100.0, 5.0]
+
+
+def test_model_instance_no_side_effects(tmp_path):
+    m = gp.Container()
+    i = gp.Set(m, "i", records=["i1", "i2"])
+    x = gp.Variable(m, "x", domain=i, type="positive")
+    x.up[i] = 10
+    e = gp.Equation(m, "e", definition=Sum(i, x[i]) <= 15)
+    model = gp.Model(
+        m,
+        "mod",
+        equations=[e],
+        problem="LP",
+        sense="max",
+        objective=Sum(i, gp.Ord(i) * x[i]),
+    )
+    model.solve()
+    x.l["i1"] = 100
+
+    def get_state():
+        model.toGams(tmp_path)
+        return (
+            {name: symbol.records.to_dict() for name, symbol in m.data.items()},
+            model.status,
+            model.solve_status,
+            model.objective_value,
+            model.num_equations,
+            model.sense,
+            (tmp_path / "mod.gms").read_text(),
+        )
+
+    before = get_state()
+    instance = model.getModelInstance()
+    assert instance.variables.loc[0, "level"] == 10.0
+    assert get_state() == before
+
+    level = gp.Parameter(m, "level", domain=i)
+    level[i] = x.l[i]
+    assert level.toList() == [("i1", 100.0), ("i2", 10.0)]
+
+    model.solve()
+    assert model.objective_value == 25.0
+
+
+def test_model_instance_statistics():
+    m = gp.Container()
+    i = gp.Set(m, "i", records=["i1", "i2"])
+    x = gp.Variable(m, "x", domain=i, type="positive")
+    y = gp.Variable(m, "y", type="binary")
+    z = gp.Variable(m, "z")
+    x.fx["i2"] = 3
+    z.l = 20
+    e = gp.Equation(m, "e", domain=i)
+    e[i] = 1e-7 * x[i] + gp.math.sqr(z) >= 5
+    c = gp.Equation(m, "c", domain=i)
+    c[i] = x[i] <= 1e6 * y
+    model = gp.Model(
+        m,
+        "mod",
+        equations=[e, c],
+        problem="MINLP",
+        sense="max",
+        objective=Sum(i, 3 * x[i]) - gp.math.sqr(z),
+    )
+    instance = model.getModelInstance()
+
+    statistics = instance.statistics()
+    assert repr(statistics) == "\n".join(
+        [
+            "ModelStatistics",
+            "  Equations        4 (2 nonlinear)",
+            "  Variables        4 (1 discrete, 1 fixed, 1 free)",
+            "  Nonzeros         8 (2 nonlinear)",
+            "  Objective        3 nonzeros (1 nonlinear)",
+            "  Matrix range     [1e-07, 1e+06]",
+            "  Objective range  [3e+00, 3e+00]",
+            "  RHS range        [5e+00, 5e+00]",
+            "  Bounds range     [1e+00, 3e+00]",
+            "  Row scale range  [8e+02, 1e+06]",
+        ]
+    )
+    assert statistics.ranges["count"].tolist() == [6, 2, 2, 3, 4]
+    assert statistics.ranges.loc["matrix", "ratio"] == pytest.approx(1e13)
+
+    symbols = statistics.symbols
+    assert symbols["count"].to_dict() == {
+        ("e", "x"): 2,
+        ("e", "z"): 0,
+        ("c", "x"): 2,
+        ("c", "y"): 2,
+    }
+    assert symbols["negative"].tolist() == [0, 0, 0, 2]
+    assert symbols["max"].tolist() == pytest.approx(
+        [1e-7, math.nan, 1, 1e6], nan_ok=True
+    )
+
+    # The derivative of sqr(z) is 40 and the level of z is 20.
+    equations = statistics.equations
+    assert equations["name"].tolist() == ["e(i1)", "e(i2)", "c(i1)", "c(i2)"]
+    assert equations["count"].tolist() == [1, 1, 2, 2]
+    assert equations["ratio"].tolist() == pytest.approx([1, 1, 1e6, 1e6])
+    assert equations["row_scale"].tolist() == [800.0, 800.0, 1e6, 1e6]
+
+    variables = statistics.variables.set_index("name")
+    assert variables["count"].to_dict() == {"x(i1)": 2, "x(i2)": 2, "y": 2, "z": 0}
+    assert math.isnan(variables.loc["z", "ratio"])
+
+    statistics = instance.statistics(include_nonlinear=True)
+    assert statistics.ranges["count"].tolist() == [8, 3, 2, 3, 4]
+    assert statistics.ranges.loc["objective", "max"] == 40.0
+    assert statistics.symbols.loc[("e", "z"), "positive"] == 2
 
 
 def test_model_instance_frozen():
