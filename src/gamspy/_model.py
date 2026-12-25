@@ -1771,10 +1771,10 @@ class Model(metaclass=ModelConstructor):
         >>> model = gp.Model(m, "test", equations=[e], problem="LP", sense="MIN", objective=gp.Sum(i, x[i]))
         >>> instance = model.getModelInstance()
         >>> instance.equations
-                     name type  rhs  nonlinear          symbol  level
-        0           e(i1)  =G=  5.0      False               e    0.0
-        1           e(i2)  =G=  5.0      False               e    0.0
-        2  test_objective  =E=  0.0      False  test_objective    0.0
+                     name type  rhs  nonlinear          symbol  level  marginal
+        0           e(i1)  =G=  5.0      False               e    0.0       0.0
+        1           e(i2)  =G=  5.0      False               e    0.0       0.0
+        2  test_objective  =E=  0.0      False  test_objective    0.0       0.0
         >>> instance.jacobian[instance.jacobian.equation == "e(i2)"]
           equation variable  coefficient  nonlinear  equation_index  variable_index
         1    e(i2)    x(i2)          3.0      False               1               1

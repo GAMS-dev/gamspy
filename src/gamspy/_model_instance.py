@@ -3,6 +3,7 @@ from __future__ import annotations
 import ctypes
 import math
 import os
+import re
 from dataclasses import dataclass, field
 from typing import TYPE_CHECKING
 
@@ -21,6 +22,8 @@ from gams.core.gmo import (
     gmoCreateD,
     gmoFree,
     gmoGetEquL,
+    gmoGetEquM,
+    gmoGetEquMatch,
     gmoGetEquNameOne,
     gmoGetEquType,
     gmoGetIndicatorMap,
@@ -28,6 +31,7 @@ from gams.core.gmo import (
     gmoGetRhs,
     gmoGetVarL,
     gmoGetVarLower,
+    gmoGetVarM,
     gmoGetVarNameOne,
     gmoGetVarType,
     gmoGetVarUpper,
@@ -53,12 +57,13 @@ from gams.core.opt import (
     optReadFromStr,
 )
 
+import gamspy as gp
 from gamspy._backend.backend import backend_factory
 from gamspy._model_instance_statistics import ModelStatistics, compute_statistics
 from gamspy.exceptions import GamspyException
 
 if TYPE_CHECKING:
-    from gamspy import Container, Model, Sense
+    from gamspy import Container, Model, ModelStatus, Sense
     from gamspy._options import Options
 
 EQUATION_TYPES = np.array(
@@ -68,6 +73,7 @@ VARIABLE_TYPES = np.array(
     ["continuous", "binary", "integer", "sos1", "sos2", "semicont", "semiint"],
     dtype=object,
 )
+MAX_SHOWN_EQUATIONS = 5
 
 
 @dataclass(eq=False)
@@ -79,11 +85,12 @@ class ModelInstance:
     ----------
     equations : pd.DataFrame
         One row per generated equation with columns name, type, rhs, nonlinear, symbol,
-        and level. The level is the value of the left-hand side at the current levels of
-        the variables. Constant terms are part of the rhs.
+        level, and marginal. The level is the value of the left-hand side at the current
+        levels of the variables. Constant terms are part of the rhs. Marginals are NaN if
+        the last solve did not return any, which is the case for most MIP solvers.
     variables : pd.DataFrame
         One row per generated variable with columns name, type, lower, upper, level,
-        and symbol.
+        marginal, and symbol.
     jacobian : pd.DataFrame
         One row per nonzero with columns equation, variable, coefficient, nonlinear,
         equation_index, and variable_index. The coefficient of a nonlinear entry is its
@@ -102,6 +109,12 @@ class ModelInstance:
         the only row.
     sense : Sense | None
         Sense of the optimization, or None if objective is empty.
+    matches : pd.DataFrame
+        One row per equation that is matched to a variable in an MCP or MPEC model with
+        columns equation, variable, equation_index, and variable_index.
+    status : ModelStatus
+        Status of the model when the instance was generated. NotSolved if the model has
+        not been solved.
     """
 
     equations: pd.DataFrame
@@ -116,6 +129,9 @@ class ModelInstance:
     # variable can be substituted.
     _substituted_equations: list[int] = field(default_factory=list)
     _substituted_variables: list[int] = field(default_factory=list)
+
+    matches: pd.DataFrame = field(default_factory=pd.DataFrame)
+    status: ModelStatus = field(default_factory=lambda: gp.ModelStatus.NotSolved)
 
     def __repr__(self) -> str:
         return (
@@ -212,15 +228,43 @@ def generate_model_instance(model: Model, options: Options) -> ModelInstance:
     indicators = model._get_indicators()
 
     model._add_runtime_options(options)
+    # GAMS passes the marginals only to solvers that use them. CONVERT does and supports
+    # all problem types. It does not run because of justScrDir.
+    solver_file = os.path.join(container._process_directory, "instance_solver.txt")
+    if os.path.isfile(solver_file):
+        os.remove(solver_file)
+    container._add_statement(f"$setLocal gamspy_solver %system.{model.problem}%")
+    container._add_statement(f'$echo %gamspy_solver% > "{solver_file}"')
+    container._add_statement(f"option {model.problem} = convert;")
     container._add_statement(f"{model.name}.justScrDir = 1;")
     container._add_statement(f"{model.name}.dictFile = 1;")
     sense = model.sense
     container._add_statement(model._generate_solve_string() + ";")
     # The solve string replaces FEASIBILITY with MIN.
     model.sense = sense
+    container._add_statement(f"option {model.problem} = %gamspy_solver%;")
 
     with options._temporary_extra_options({"solvercntr": control_file}):
-        backend_factory(container, options, output=container.output).run()
+        runner = backend_factory(container, options, output=container.output)
+        try:
+            runner.run()
+        except GamspyException as exception:
+            # GAMS did not reach the statement that restores the solver.
+            if os.path.isfile(solver_file):
+                with open(solver_file, encoding="utf-8") as file:
+                    solver = file.read().strip()
+                container._add_statement(f"option {model.problem} = {solver};")
+                container._add_statement(f"{model.name}.justScrDir = 0;")
+
+            # Without a listing file, there might be one of an earlier job.
+            if options.write_listing_file is False:
+                raise
+            listing_file = options.listing_file or runner.job_name + ".lst"
+            message = _get_evaluation_error_message(str(listing_file))
+            if message is None:
+                raise
+            # The original message lists every equation.
+            raise GamspyException(message, exception.return_code) from None
 
     gev, gmo = create_handles(container.system_directory)
     opt = None
@@ -241,6 +285,12 @@ def generate_model_instance(model: Model, options: Options) -> ModelInstance:
     if not instance.objective.empty:
         instance.sense = sense
 
+    instance.status = model.status
+    if model._marginals == 0:
+        # GAMS passes missing marginals as zeros.
+        instance.equations["marginal"] = math.nan
+        instance.variables["marginal"] = math.nan
+
     # The equations that make GAMS generate the binary variables of native indicators
     # always hold and are not written by the user.
     generation_equations = [
@@ -254,14 +304,51 @@ def generate_model_instance(model: Model, options: Options) -> ModelInstance:
     return instance
 
 
+def _get_evaluation_error_message(listing_file: str) -> str | None:
+    if not os.path.isfile(listing_file):
+        return None
+
+    with open(listing_file, encoding="utf-8", errors="replace") as file:
+        _, header, analysis = file.read().rpartition("Model Analysis")
+
+    errors = dict.fromkeys(re.findall(r"Exec Error at line \d+: (.+)", analysis))
+    if not header or not errors:
+        return None
+
+    # Rows without variables that cannot hold. GAMS lists them by name.
+    if any("rhs value" in error.lower() for error in errors):
+        return None
+
+    message = (
+        "The model instance cannot be generated because some expressions cannot be"
+        " evaluated with the current data and levels of the variables:\n"
+    )
+    message += "".join(f"  {error.strip()}\n" for error in errors)
+
+    # GAMS does not name scalar equations.
+    equations = re.findall(r'Evaluation error\(s\) in equation "(.+)"', analysis)
+    if equations:
+        message += f"Equations: {', '.join(equations[:MAX_SHOWN_EQUATIONS])}"
+        if len(equations) > MAX_SHOWN_EQUATIONS:
+            message += f", and {len(equations) - MAX_SHOWN_EQUATIONS} more"
+        message += "\n"
+
+    return (
+        f"{message}Change the data or the levels, or add bounds that keep the variables"
+        " in the domain of the functions, e.g. a small positive lower bound for a"
+        f" variable in a logarithm. Check {listing_file} for more information."
+    )
+
+
 def _drop_equations(instance: ModelInstance, symbols: list[str]) -> None:
     keep = ~instance.equations["symbol"].isin(symbols).to_numpy()
     positions = np.cumsum(keep) - 1
 
-    jacobian = instance.jacobian[keep[instance.jacobian["equation_index"]]]
-    instance.jacobian = jacobian.assign(
-        equation_index=positions[jacobian["equation_index"]]
-    ).reset_index(drop=True)
+    for name in ("jacobian", "matches"):
+        frame = getattr(instance, name)
+        frame = frame[keep[frame["equation_index"]]]
+        frame = frame.assign(equation_index=positions[frame["equation_index"]])
+        setattr(instance, name, frame.reset_index(drop=True))
     instance.equations = instance.equations[keep].reset_index(drop=True)
     instance._substituted_equations = positions[
         instance._substituted_equations
@@ -340,9 +427,13 @@ def _read_instance(gmo: object, opt: object | None) -> ModelInstance:
     equation_types = intArray(m)
     rhs = doubleArray(m)
     equation_level = doubleArray(m)
+    equation_marginal = doubleArray(m)
+    equation_match = intArray(m)
     gmoGetEquType(gmo, equation_types)
     gmoGetRhs(gmo, rhs)
     gmoGetEquL(gmo, equation_level)
+    gmoGetEquM(gmo, equation_marginal)
+    gmoGetEquMatch(gmo, equation_match)
     equations = pd.DataFrame(
         {
             "name": equation_names,
@@ -351,6 +442,7 @@ def _read_instance(gmo: object, opt: object | None) -> ModelInstance:
             "nonlinear": np.bincount(rows[is_nonlinear], minlength=m) > 0,
             "symbol": _symbol_names(equation_names),
             "level": _to_numpy(equation_level, m),
+            "marginal": _to_numpy(equation_marginal, m),
         }
     )
 
@@ -358,10 +450,12 @@ def _read_instance(gmo: object, opt: object | None) -> ModelInstance:
     lower = doubleArray(n)
     upper = doubleArray(n)
     level = doubleArray(n)
+    marginal = doubleArray(n)
     gmoGetVarType(gmo, variable_types)
     gmoGetVarLower(gmo, lower)
     gmoGetVarUpper(gmo, upper)
     gmoGetVarL(gmo, level)
+    gmoGetVarM(gmo, marginal)
     variables = pd.DataFrame(
         {
             "name": variable_names,
@@ -369,6 +463,7 @@ def _read_instance(gmo: object, opt: object | None) -> ModelInstance:
             "lower": _to_numpy(lower, n),
             "upper": _to_numpy(upper, n),
             "level": _to_numpy(level, n),
+            "marginal": _to_numpy(marginal, n),
             "symbol": _symbol_names(variable_names),
         }
     )
@@ -381,6 +476,18 @@ def _read_instance(gmo: object, opt: object | None) -> ModelInstance:
             "nonlinear": is_nonlinear,
             "equation_index": rows,
             "variable_index": columns,
+        }
+    )
+
+    match = _to_numpy(equation_match, m).astype(np.int64)
+    matched_rows = np.flatnonzero(match >= 0)
+    matched_columns = match[matched_rows]
+    matches = pd.DataFrame(
+        {
+            "equation": equations["name"].array[matched_rows],
+            "variable": variables["name"].array[matched_columns],
+            "equation_index": matched_rows,
+            "variable_index": matched_columns,
         }
     )
 
@@ -435,6 +542,7 @@ def _read_instance(gmo: object, opt: object | None) -> ModelInstance:
         indicators=_read_indicators(gmo, opt, equation_names, variable_names),
         objective_variable=objective_variable,
         objective=objective,
+        matches=matches,
         _substituted_equations=substituted_equations,
         _substituted_variables=substituted_variables,
     )

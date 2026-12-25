@@ -37,74 +37,101 @@ Usage
 Examples
 --------
 
-List installed solvers::
+List installed solvers. A new GAMSPy installation with the demo license prints::
 
   $ gamspy list solvers
-  Installed Solvers
-  =================
-  CONOPT, CONVERT, CPLEX, IPOPT, IPOPTH, KESTREL, NLPEC, PATH, SHOT
+  Solvers:  Optimization engines by problem type
+  ┏━━━━━━━━━┳━━━━━━━━┳━━━━━┳━━━━━━┳━━━━━┳━━━━┳━━━━━┳━━━━━━━┳━━━━━┳━━━━━━━┳━━━━━━┳━━━━━┳━━━━━┳━━━━━━━━┳━━━━━━┳━━━━━━━━┳━━━━━━━┓
+  ┃ Name    ┃ Status ┃ CNS ┃ DNLP ┃ EMP ┃ LP ┃ MCP ┃ MINLP ┃ MIP ┃ MIQCP ┃ MPEC ┃ NLP ┃ QCP ┃ RMINLP ┃ RMIP ┃ RMIQCP ┃ RMPEC ┃
+  ┡━━━━━━━━━╇━━━━━━━━╇━━━━━╇━━━━━━╇━━━━━╇━━━━╇━━━━━╇━━━━━━━╇━━━━━╇━━━━━━━╇━━━━━━╇━━━━━╇━━━━━╇━━━━━━━━╇━━━━━━╇━━━━━━━━╇━━━━━━━┩
+  │ CONOPT4 │   ✓*   │  ▪  │  ▪   │     │ ▪  │     │       │     │       │      │  ▪  │  ▪  │   ▪    │  ▪   │   ▪    │       │
+  │ CPLEX   │   ✓*   │     │      │     │ ▪  │     │       │  ▪  │   ▪   │      │     │  ▪  │        │  ▪   │   ▪    │       │
+  │ PATH    │   ✓*   │  ▪  │      │     │    │  ▪  │       │     │       │      │     │     │        │      │        │       │
+  │ SBB     │   ✓*   │     │      │     │    │     │   ▪   │     │   ▪   │      │     │     │        │      │        │       │
+  └─────────┴────────┴─────┴──────┴─────┴────┴─────┴───────┴─────┴───────┴──────┴─────┴─────┴────────┴──────┴────────┴───────┘
 
-  Model types that can be solved with the installed solvers
-  =======================================================
-  ┏━━━━━━━━━┳━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━┓
-  ┃ Solver  ┃ Problem Types                                                              ┃
-  ┡━━━━━━━━━╇━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━┩
-  │ CONOPT  │ LP, RMIP, NLP, CNS, DNLP, RMINLP, QCP, RMIQCP                              │
-  │ CONVERT │ LP, MIP, RMIP, NLP, MCP, MPEC, RMPEC, CNS, DNLP, RMINLP, MINLP, QCP, MIQCP │
-  │ CPLEX   │ LP, MIP, RMIP, QCP, MIQCP, RMIQCP                                          │
-  │ IPOPT   │ LP, RMIP, NLP, CNS, DNLP, RMINLP, QCP, RMIQCP                              │
-  │ IPOPTH  │ LP, RMIP, NLP, CNS, DNLP, RMINLP, QCP, RMIQCP                              │
-  │ KESTREL │ LP, MIP, RMIP, NLP, MCP, MPEC, RMPEC, CNS, DNLP, RMINLP, MINLP, QCP, MIQCP │
-  │ NLPEC   │ MCP, MPEC, RMPEC                                                           │
-  │ PATH    │ MCP, CNS                                                                   │
-  │ SHOT    │ MINLP, MIQCP                                                               │
-  └─────────┴────────────────────────────────────────────────────────────────────────────┘
+  Tools:  Utilities and translators, not standalone optimisers
+  ┏━━━━━━━━━┳━━━━━━━━┳━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━┓
+  ┃ Name    ┃ Status ┃ Description                                     ┃
+  ┡━━━━━━━━━╇━━━━━━━━╇━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━┩
+  │ CONVERT │   ✓*   │ Translates models to other solver input formats │
+  │ KESTREL │   ✓*   │ Submits jobs to remote NEOS solvers             │
+  │ NLPEC   │   ✓*   │ Reformulates MCP/MPEC problems as NLP           │
+  └─────────┴────────┴─────────────────────────────────────────────────┘
+
+  ✓ fully licensed   * licensed, size limited   ○ licensed; not installed   ✗ not licensed   ▪ supported
 
 List all available solvers::
 
   $ gamspy list solvers --all
-  Available Solvers
-  =================
-  BARON, CBC, CONOPT, CONOPT3, CONVERT, COPT, CPLEX, DICOPT, EXAMINER, EXAMINER2, GUROBI, HIGHS, IPOPT, IPOPTH,
-  KESTREL, KNITRO, MILES, MINOS, MOSEK, MPSGE, NLPEC, PATH, PATHNLP, SBB, SCIP, SHOT, SNOPT, SOPLEX, XPRESS
+  Solvers:  Optimization engines by problem type
+  ┏━━━━━━━━━┳━━━━━━━━┳━━━━━┳━━━━━━┳━━━━━┳━━━━┳━━━━━┳━━━━━━━┳━━━━━┳━━━━━━━┳━━━━━━┳━━━━━┳━━━━━┳━━━━━━━━┳━━━━━━┳━━━━━━━━┳━━━━━━━┓
+  ┃ Name    ┃ Status ┃ CNS ┃ DNLP ┃ EMP ┃ LP ┃ MCP ┃ MINLP ┃ MIP ┃ MIQCP ┃ MPEC ┃ NLP ┃ QCP ┃ RMINLP ┃ RMIP ┃ RMIQCP ┃ RMPEC ┃
+  ┡━━━━━━━━━╇━━━━━━━━╇━━━━━╇━━━━━━╇━━━━━╇━━━━╇━━━━━╇━━━━━━━╇━━━━━╇━━━━━━━╇━━━━━━╇━━━━━╇━━━━━╇━━━━━━━━╇━━━━━━╇━━━━━━━━╇━━━━━━━┩
+  │ BARON   │   ○*   │  ▪  │  ▪   │     │ ▪  │     │   ▪   │  ▪  │   ▪   │      │  ▪  │  ▪  │   ▪    │  ▪   │   ▪    │       │
+  │ CBC     │   ○*   │     │      │     │ ▪  │     │       │  ▪  │       │      │     │     │        │  ▪   │        │       │
+  │ CONOPT3 │   ○*   │  ▪  │  ▪   │     │ ▪  │     │       │     │       │      │  ▪  │  ▪  │   ▪    │  ▪   │   ▪    │       │
+  │ CONOPT4 │   ✓*   │  ▪  │  ▪   │     │ ▪  │     │       │     │       │      │  ▪  │  ▪  │   ▪    │  ▪   │   ▪    │       │
+  │ COPT    │   ○*   │     │      │     │ ▪  │     │       │  ▪  │   ▪   │      │     │  ▪  │        │  ▪   │   ▪    │       │
+  │ CPLEX   │   ✓*   │     │      │     │ ▪  │     │       │  ▪  │   ▪   │      │     │  ▪  │        │  ▪   │   ▪    │       │
+  │ CUOPT   │   ○    │     │      │     │ ▪  │     │       │  ▪  │   ▪   │      │     │  ▪  │        │  ▪   │   ▪    │       │
+  │ DE      │   ○*   │     │      │  ▪  │    │     │       │     │       │      │     │     │        │      │        │       │
+  │ DICOPT  │   ○*   │     │      │     │    │     │   ▪   │     │   ▪   │      │     │     │        │      │        │       │
+  │ GUROBI  │   ○*   │     │  ▪   │     │ ▪  │     │   ▪   │  ▪  │   ▪   │      │  ▪  │  ▪  │   ▪    │  ▪   │   ▪    │       │
+  │ HIGHS   │   ○*   │     │      │     │ ▪  │     │       │  ▪  │       │      │     │     │        │  ▪   │        │       │
+  │ IPOPT   │   ○*   │  ▪  │  ▪   │     │ ▪  │     │       │     │       │      │  ▪  │  ▪  │   ▪    │  ▪   │   ▪    │       │
+  │ IPOPTH  │   ○*   │  ▪  │  ▪   │     │ ▪  │     │       │     │       │      │  ▪  │  ▪  │   ▪    │  ▪   │   ▪    │       │
+  │ KNITRO  │   ○*   │  ▪  │  ▪   │     │ ▪  │  ▪  │   ▪   │     │   ▪   │  ▪   │  ▪  │  ▪  │   ▪    │  ▪   │   ▪    │   ▪   │
+  │ MILES   │   ○*   │     │      │     │    │  ▪  │       │     │       │      │     │     │        │      │        │       │
+  │ MINOS   │   ○*   │  ▪  │  ▪   │     │ ▪  │     │       │     │       │      │  ▪  │  ▪  │   ▪    │  ▪   │   ▪    │       │
+  │ MOSEK   │   ○*   │     │  ▪   │     │ ▪  │     │   ▪   │  ▪  │   ▪   │      │  ▪  │  ▪  │   ▪    │  ▪   │   ▪    │       │
+  │ PATH    │   ✓*   │  ▪  │      │     │    │  ▪  │       │     │       │      │     │     │        │      │        │       │
+  │ PATHNLP │   ○*   │     │  ▪   │     │ ▪  │     │       │     │       │      │  ▪  │  ▪  │   ▪    │  ▪   │   ▪    │       │
+  │ SBB     │   ✓*   │     │      │     │    │     │   ▪   │     │   ▪   │      │     │     │        │      │        │       │
+  │ SCIP    │   ○*   │  ▪  │  ▪   │     │    │     │   ▪   │  ▪  │   ▪   │      │  ▪  │  ▪  │   ▪    │      │   ▪    │       │
+  │ SHOT    │   ○*   │     │      │     │    │     │   ▪   │     │   ▪   │      │     │     │        │      │        │       │
+  │ SNOPT   │   ○*   │  ▪  │  ▪   │     │ ▪  │     │       │     │       │      │  ▪  │  ▪  │   ▪    │  ▪   │   ▪    │       │
+  │ SOPLEX  │   ○*   │     │      │     │ ▪  │     │       │     │       │      │     │     │        │  ▪   │        │       │
+  │ XPRESS  │   ○*   │  ▪  │  ▪   │     │ ▪  │     │   ▪   │  ▪  │   ▪   │      │  ▪  │  ▪  │   ▪    │  ▪   │   ▪    │       │
+  └─────────┴────────┴─────┴──────┴─────┴────┴─────┴───────┴─────┴───────┴──────┴─────┴─────┴────────┴──────┴────────┴───────┘
 
-  Model types that can be solved with the installed solvers
-  =======================================================
-  ┏━━━━━━━━━┳━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━┓
-  ┃ Solver  ┃ Problem Types                                                             ┃
-  ┡━━━━━━━━━╇━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━┩
-  │ CONOPT  │ LP, RMIP, NLP, CNS, DNLP, RMINLP, QCP, RMIQCP                             │
-  │ CONVERT │ LP, MIP, RMIP, NLP, MCP, MPEC, RMPEC, CNS, DNLP, RMINLP, MINLP, QCP, MIQCP│
-  │ CPLEX   │ LP, MIP, RMIP, QCP, MIQCP, RMIQCP                                         │
-  │ IPOPT   │ LP, RMIP, NLP, CNS, DNLP, RMINLP, QCP, RMIQCP                             │
-  │ IPOPTH  │ LP, RMIP, NLP, CNS, DNLP, RMINLP, QCP, RMIQCP                             │
-  │ KESTREL │ LP, MIP, RMIP, NLP, MCP, MPEC, RMPEC, CNS, DNLP, RMINLP, MINLP, QCP, MIQCP│
-  │ NLPEC   │ MCP, MPEC, RMPEC                                                          │
-  │ PATH    │ MCP, CNS                                                                  │
-  │ SHOT    │ MINLP, MIQCP                                                              │
-  └─────────┴───────────────────────────────────────────────────────────────────────────┘
+  Tools:  Utilities and translators, not standalone optimisers
+  ┏━━━━━━━━━━━┳━━━━━━━━┳━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━┓
+  ┃ Name      ┃ Status ┃ Description                                                         ┃
+  ┡━━━━━━━━━━━╇━━━━━━━━╇━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━┩
+  │ CONVERT   │   ✓*   │ Translates models to other solver input formats                     │
+  │ EXAMINER  │   ○*   │ Validates solutions and checks model properties                     │
+  │ EXAMINER2 │   ○*   │ Extended solution validation with detailed diagnostics (deprecated) │
+  │ KESTREL   │   ✓*   │ Submits jobs to remote NEOS solvers                                 │
+  │ MPSGE     │   ○*   │ General equilibrium modelling via Arrow-Debreu                      │
+  │ NLPEC     │   ✓*   │ Reformulates MCP/MPEC problems as NLP                               │
+  │ RESHOP    │   ○*   │ Reformulation and decomposition for MCP/MPEC                        │
+  └───────────┴────────┴─────────────────────────────────────────────────────────────────────┘
 
-List default solvers for each problem type::
+  ✓ fully licensed   * licensed, size limited   ○ licensed; not installed   ✗ not licensed   ▪ supported
+
+List default solvers for each problem type. The default solvers are different if a free personal license is installed::
 
   $ gamspy list solvers --defaults
-  ┏━━━━━━━━━┳━━━━━━━━┓
-  ┃ Problem ┃ Solver ┃
-  ┡━━━━━━━━━╇━━━━━━━━┩
-  │ LP      │ CPLEX  │
-  │ MIP     │ CPLEX  │
-  │ RMIP    │ CPLEX  │
-  │ NLP     │ CONOPT │
-  │ MCP     │ PATH   │
-  │ MPEC    │ NLPEC  │
-  │ CNS     │ PATH   │
-  │ DNLP    │ CONOPT │
-  │ RMINLP  │ CONOPT │
-  │ MINLP   │ SHOT   │
-  │ QCP     │ CPLEX  │
-  │ MIQCP   │ CPLEX  │
-  │ RMIQCP  │ CPLEX  │
-  └─────────┴────────┘
+  ┏━━━━━━━━━┳━━━━━━━━━┓
+  ┃ Problem ┃ Solver  ┃
+  ┡━━━━━━━━━╇━━━━━━━━━┩
+  │ CNS     │ PATH    │
+  │ DNLP    │ CONOPT  │
+  │ EMP     │ CONVERT │
+  │ LP      │ CPLEX   │
+  │ MCP     │ PATH    │
+  │ MINLP   │ SBB     │
+  │ MIP     │ CPLEX   │
+  │ MIQCP   │ SBB     │
+  │ MPEC    │ NLPEC   │
+  │ NLP     │ CONOPT  │
+  │ QCP     │ CONOPT  │
+  │ RMINLP  │ CONOPT  │
+  │ RMIP    │ CPLEX   │
+  │ RMIQCP  │ CONOPT  │
+  │ RMPEC   │ NLPEC   │
+  └─────────┴─────────┘
 
 .. note::
-    The possible model types for a solver become available after the solver has been installed.
     For a complete list of solvers and their capabilities, visit: https://www.gams.com/latest/docs/S_MAIN.html#SOLVERS_MODEL_TYPES

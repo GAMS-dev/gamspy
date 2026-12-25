@@ -36,45 +36,48 @@ All installable solvers can be listed with: ::
 What is the default solver if I don't specify one?
 --------------------------------------------------
 
-The listing of default solver for each problem type is below:
+The default solver for each problem type is listed below. A free personal license has its own default solvers,
+which are installed together with the license.
 
-+---------+----------------+
-| Problem | Default Solver |
-+---------+----------------+
-| LP      | CPLEX          |
-+---------+----------------+
-| MIP     | CPLEX          |
-+---------+----------------+
-| RMIP    | CPLEX          |
-+---------+----------------+
-| NLP     | IPOPTH         |
-+---------+----------------+
-| MCP     | PATH           |
-+---------+----------------+
-| MPEC    | NLPEC          |
-+---------+----------------+
-| CNS     | PATH           |
-+---------+----------------+
-| DNLP    | IPOPTH         |
-+---------+----------------+
-| RMINLP  | IPOPTH         |
-+---------+----------------+
-| MINLP   | SHOT           |
-+---------+----------------+
-| QCP     | IPOPTH         |
-+---------+----------------+
-| MIQCP   | SHOT           |
-+---------+----------------+
-| RMIQCP  | IPOPTH         |
-+---------+----------------+
-| EMP     | CONVERT        |
-+---------+----------------+
++---------+----------------+-----------------------+
+| Problem | Default Solver | Free Personal License |
++---------+----------------+-----------------------+
+| LP      | CPLEX          | HIGHS                 |
++---------+----------------+-----------------------+
+| MIP     | CPLEX          | SCIP                  |
++---------+----------------+-----------------------+
+| RMIP    | CPLEX          | HIGHS                 |
++---------+----------------+-----------------------+
+| NLP     | CONOPT         | IPOPT                 |
++---------+----------------+-----------------------+
+| MCP     | PATH           | MILES                 |
++---------+----------------+-----------------------+
+| MPEC    | NLPEC          | NLPEC                 |
++---------+----------------+-----------------------+
+| RMPEC   | NLPEC          | NLPEC                 |
++---------+----------------+-----------------------+
+| CNS     | PATH           | IPOPT                 |
++---------+----------------+-----------------------+
+| DNLP    | CONOPT         | IPOPT                 |
++---------+----------------+-----------------------+
+| RMINLP  | CONOPT         | IPOPT                 |
++---------+----------------+-----------------------+
+| MINLP   | SBB            | SHOT                  |
++---------+----------------+-----------------------+
+| QCP     | CONOPT         | IPOPT                 |
++---------+----------------+-----------------------+
+| MIQCP   | SBB            | SHOT                  |
++---------+----------------+-----------------------+
+| RMIQCP  | CONOPT         | IPOPT                 |
++---------+----------------+-----------------------+
+| EMP     | CONVERT        | RESHOP                |
++---------+----------------+-----------------------+
 
 The list of solvers that comes with a base GAMSPy install can be obtained with: ::
 
     gamspy list solvers
 
-The current default solvers list is: CONOPT4, CONVERT, CPLEX, IPOPT, IPOPTH, KESTREL, NLPEC, PATH, and SHOT. 
+The current list is: CONOPT4, CONVERT, CPLEX, KESTREL, NLPEC, PATH, and SBB.
 Beaware that this list might be subject to change in the future.
 
 Why can't I redefine a GAMSPy symbol with the same name?

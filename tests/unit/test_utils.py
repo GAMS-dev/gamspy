@@ -111,6 +111,7 @@ def test_default_solvers():
         "RMINLP": "CONOPT",
         "RMIP": "CPLEX",
         "RMIQCP": "CONOPT",
+        "RMPEC": "NLPEC",
     }
 
     assert default_solvers == expected
@@ -141,6 +142,7 @@ def test_free_personal_default_solvers(tmp_path):
         "RMINLP": "IPOPT",
         "RMIP": "HIGHS",
         "RMIQCP": "IPOPT",
+        "RMPEC": "NLPEC",
     }
     assert default_solvers == expected
 

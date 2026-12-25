@@ -820,24 +820,24 @@ Take the transport model with two plants ``i`` and three markets ``j``: ::
 
     In [2]: instance.equations
     Out[2]:
-                      name type    rhs  nonlinear               symbol  level
-    0      supply(seattle)  =L=  350.0      False               supply    0.0
-    1    supply(san-diego)  =L=  600.0      False               supply    0.0
-    2     demand(new-york)  =G=  325.0      False               demand    0.0
-    3      demand(chicago)  =G=  300.0      False               demand    0.0
-    4       demand(topeka)  =G=  275.0      False               demand    0.0
-    5  transport_objective  =E=    0.0      False  transport_objective    0.0
+                      name type    rhs  nonlinear               symbol  level  marginal
+    0      supply(seattle)  =L=  350.0      False               supply    0.0       0.0
+    1    supply(san-diego)  =L=  600.0      False               supply    0.0       0.0
+    2     demand(new-york)  =G=  325.0      False               demand    0.0       0.0
+    3      demand(chicago)  =G=  300.0      False               demand    0.0       0.0
+    4       demand(topeka)  =G=  275.0      False               demand    0.0       0.0
+    5  transport_objective  =E=    0.0      False  transport_objective    0.0       0.0
 
     In [3]: instance.variables
     Out[3]:
-                               name        type  lower  upper  level                        symbol
-    0           x(seattle,new-york)  continuous    0.0    inf    0.0                             x
-    1            x(seattle,chicago)  continuous    0.0    inf    0.0                             x
-    2             x(seattle,topeka)  continuous    0.0    inf    0.0                             x
-    3         x(san-diego,new-york)  continuous    0.0    inf    0.0                             x
-    4          x(san-diego,chicago)  continuous    0.0    inf    0.0                             x
-    5           x(san-diego,topeka)  continuous    0.0    inf    0.0                             x
-    6  transport_objective_variable  continuous   -inf    inf    0.0  transport_objective_variable
+                               name        type  lower  upper  level  marginal                        symbol
+    0           x(seattle,new-york)  continuous    0.0    inf    0.0       0.0                             x
+    1            x(seattle,chicago)  continuous    0.0    inf    0.0       0.0                             x
+    2             x(seattle,topeka)  continuous    0.0    inf    0.0       0.0                             x
+    3         x(san-diego,new-york)  continuous    0.0    inf    0.0       0.0                             x
+    4          x(san-diego,chicago)  continuous    0.0    inf    0.0       0.0                             x
+    5           x(san-diego,topeka)  continuous    0.0    inf    0.0       0.0                             x
+    6  transport_objective_variable  continuous   -inf    inf    0.0       0.0  transport_objective_variable
 
     In [4]: instance.jacobian[instance.jacobian.equation == "demand(chicago)"]
     Out[4]:
@@ -851,10 +851,11 @@ The DataFrames contain the following columns:
 DataFrame       Columns
 =============== ==================================================================================================
 ``equations``   ``name``, ``type`` (``=E=``, ``=G=``, ``=L=``, ``=N=``, ``=X=``, ``=C=``, ``=B=``), ``rhs``,
-                ``nonlinear``, which is ``True`` if the row has at least one nonlinear term, ``symbol``, and
-                ``level``, which is the value of the left-hand side at the current levels of the variables.
+                ``nonlinear``, which is ``True`` if the row has at least one nonlinear term, ``symbol``,
+                ``level``, which is the value of the left-hand side at the current levels of the variables, and
+                ``marginal``.
 ``variables``   ``name``, ``type`` (``continuous``, ``binary``, ``integer``, ``sos1``, ``sos2``, ``semicont``,
-                ``semiint``), ``lower``, ``upper``, ``level``, and ``symbol``.
+                ``semiint``), ``lower``, ``upper``, ``level``, ``marginal``, and ``symbol``.
 ``jacobian``    One row per nonzero coefficient: ``equation``, ``variable``, ``coefficient``, ``nonlinear``,
                 ``equation_index``, and ``variable_index``. The indices are positions in ``equations`` and
                 ``variables``.
@@ -862,6 +863,8 @@ DataFrame       Columns
                 ``variable_index``.
 ``indicators``  One row per native indicator constraint: ``equation``, ``variable``, and ``value``. The equation
                 is enforced only when the binary ``variable`` equals ``value``.
+``matches``     One row per equation that is matched to a variable in an MCP or MPEC model: ``equation``,
+                ``variable``, ``equation_index``, and ``variable_index``.
 =============== ==================================================================================================
 
 The model instance reflects the data at the time of the call. For example, to check that a new bound reaches the model: ::
@@ -872,8 +875,8 @@ The model instance reflects the data at the time of the call. For example, to ch
 
     In [7]: variables[variables.name == "x(seattle,chicago)"]
     Out[7]:
-                     name        type  lower  upper  level symbol
-    1  x(seattle,chicago)  continuous    0.0    0.0    0.0      x
+                     name        type  lower  upper  level  marginal symbol
+    1  x(seattle,chicago)  continuous    0.0    0.0    0.0       0.0      x
 
 Since the instance is plain pandas, two instances can be compared with the usual pandas tools. The following
 example shows which right-hand sides change if the demand in Chicago drops to zero: ::
@@ -914,6 +917,41 @@ Things to keep in mind when reading a model instance:
   :meth:`FileFormat.GAMS <gamspy.FileFormat>` to see it in scalar form.
 - Generating the instance takes about as long as the generation step of a :meth:`solve <gamspy.Model.solve>`, so for large
   models it is not free. It is only available for the local backend.
+- GAMS evaluates the equations at the current levels to generate the instance. If this is not possible, e.g. for the logarithm of a
+  variable with the level ``0``, a :meth:`GamspyException <gamspy.exceptions.GamspyException>` lists the functions and the indexed
+  equations that failed. Change the levels, or add bounds such as ``x.lo[i] = 1e-3`` that keep the variables in the domain of the function.
+
+Inspecting A Solution
+---------------------
+
+After a solve, the instance contains the levels and the marginals of the solution, so you can examine it together with the
+coefficients. ``status`` is the status of the last solve of the model. With the original data of the transport model: ::
+
+    In [13]: summary = transport.solve()
+
+    In [14]: instance = transport.getModelInstance()
+
+    In [15]: instance.status
+    Out[15]: <ModelStatus.OptimalGlobal: 1>
+
+    In [16]: instance.equations[["name", "type", "rhs", "level", "marginal"]]
+    Out[16]:
+                      name type    rhs  level  marginal
+    0      supply(seattle)  =L=  350.0  350.0     0.000
+    1    supply(san-diego)  =L=  600.0  550.0     0.000
+    2     demand(new-york)  =G=  325.0  325.0     0.225
+    3      demand(chicago)  =G=  300.0  300.0     0.153
+    4       demand(topeka)  =G=  275.0  275.0     0.126
+    5  transport_objective  =E=    0.0    0.0    -1.000
+
+- The marginal of an equation is the change of the objective per unit increase of its right-hand side. At an optimal solution, the
+  marginals of ``=G=`` equations are nonnegative and those of ``=L=`` equations are nonpositive if the model is minimized. The signs are
+  reversed if it is maximized. The marginal of a variable is its reduced cost.
+- In MCP models, the marginal of an equation is the level of its matched variable. ``matches`` contains the pairs of the ``matches``
+  argument of the model. Equations that GAMS matches implicitly to free variables are not included.
+- Many solvers do not return marginals for models with discrete variables. In this case, the marginals are ``NaN``.
+- The levels and the marginals are the current values of the variables and equations. They do not belong to the solution of the
+  model anymore if you change them, or if you solve another model that contains the same symbols. ``status`` does not change in these cases.
 
 Coefficient Statistics
 ----------------------
@@ -939,8 +977,8 @@ model with a decision to open a plant, using a big-M constraint: ::
 
 ::
 
-    In [13]: statistics
-    Out[13]:
+    In [17]: statistics
+    Out[17]:
     ModelStatistics
       Equations        7 (0 nonlinear)
       Variables        8 (2 discrete, 0 fixed, 0 free)
@@ -954,8 +992,8 @@ model with a decision to open a plant, using a big-M constraint: ::
 
 The matrix range spans seven orders of magnitude. ``statistics.symbols`` shows which part of the model is responsible: ::
 
-    In [14]: statistics.symbols
-    Out[14]:
+    In [18]: statistics.symbols
+    Out[18]:
                        count  positive  negative         min         max  ratio
     equation variable
     supply   x             6         6         0         1.0         1.0    1.0
@@ -965,10 +1003,10 @@ The matrix range spans seven orders of magnitude. ``statistics.symbols`` shows w
 
 The capacity of a plant is a sufficient big-M, which brings the range down to three orders of magnitude: ::
 
-    In [15]: link[i] = gp.Sum(j, x[i, j]) <= a[i] * y[i]
+    In [19]: link[i] = gp.Sum(j, x[i, j]) <= a[i] * y[i]
 
-    In [16]: transport.getModelInstance().statistics().ranges
-    Out[16]:
+    In [20]: transport.getModelInstance().statistics().ranges
+    Out[20]:
                count      min    max       ratio
     matrix        20    1.000  600.0  600.000000
     objective      8    0.126   50.0  396.825397
