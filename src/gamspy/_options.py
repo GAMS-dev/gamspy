@@ -257,7 +257,8 @@ class Options(BaseModel):
     listing_file: str | None
         Listing file name
     loadpoint: Path | str | None
-        Path to the loadpoint GDX file that contains starting point records.
+        Path to the loadpoint GDX file that contains starting point records. With
+        bypass_solver, the point is loaded after the solve and replaces the solution.
     log_file: str | None
         Log file name
     variable_listing_limit: int

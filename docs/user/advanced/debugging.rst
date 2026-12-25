@@ -91,6 +91,7 @@ The savepoint goes together with the corresponding loadpoint option:
     model.solve(options=Options(loadpoint="my_model_p.gdx"))
 
 This loads the variable and equation levels and marginal from the GDX file provided prior to the solve as an initial point.
+With ``bypass_solver=True``, the point is loaded after the model is generated and replaces the solution.
 
 Redirecting Output and Generating a Log File
 ============================================
