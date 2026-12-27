@@ -1,0 +1,1 @@
+Remove the deprecated ``synchronize`` property of symbols, which had no effect since v1.26.4.

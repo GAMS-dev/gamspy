@@ -66,12 +66,6 @@ def test_alias_creation(container):
     k2["i1"] = False
     assert k2.getAssignment() == 'k2("i1") = no;'
 
-    with pytest.warns(DeprecationWarning):
-        i2.synchronize = True
-
-    with pytest.warns(DeprecationWarning):
-        k2.synchronize = True
-
 
 def test_alias_string(container):
     # Set and Alias without domain

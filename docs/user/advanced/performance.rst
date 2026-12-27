@@ -1,7 +1,7 @@
 .. _performance:
 
 .. meta::
-   :description: Make GAMSPy models faster: set-based assignments instead of Python loops, sparse and lagged assignments, selective synchronization and loading, profiling, and skipping validations.
+   :description: Make GAMSPy models faster: set-based assignments instead of Python loops, sparse and lagged assignments, selective loading, profiling, and skipping validations.
 
 ***********
 Performance
@@ -237,55 +237,6 @@ Typical examples include:
 - Pre-computed trajectories
 - Scenario generation
 - Monte Carlo paths
-
-Selective Synchronization
-=========================
-
-The state synchronization of symbols GAMSPy and the GAMS execution engine can be manipulated to improve performance in certain cases.
-GAMSPy by default synchronizes the data of all symbols with the GAMS execution engine. This synchronization while in most cases done
-efficiently can cause some performance degradation in some extreme cases and can be temporarily paused by setting ``.synchronize``
-property to False. In this state GAMSPy assignment statements will only update the symbols in the GAMS execution enine but not update
-the ``records`` attribute of the GAMSPy symbol. Similarly, the ``setRecords`` method will update the ``records`` attribute of the GAMSPy symbols
-but will not update the data of the symbol in the GAMS execution engine. For example, while calculating Fibonacci numbers with the GAMS execution engine, it is not 
-necessary to synchronize the records of symbol ``f`` with the GAMSPy ``records`` attribute in every iteration. 
-
-.. code-block:: python
-
-    import gamspy as gp
-
-    m = gp.Container()
-    i = gp.Set(m, 'i', records=range(1000))
-    f = gp.Parameter(m, domain=i)
-    f['0'] = 0
-    f['1'] = 1
-
-    f.synchronize = False
-    for n in range(2,1000):
-        f[str(n)] = f[str(n-2)] + f[str(n-1)]
-    f.synchronize = True
-    print(f.records)
-
-By disabling the synchronization of ``f``, the state of ``f`` is synchronized with GAMS only at the end of the loop instead
-of 999 times.
-
-Disabling symbol synchronization should be done with caution because it can cause unexpected results. Here is an example:
-
-.. code-block:: python
-
-    import gamspy as gp
-    
-    m = gp.Container()
-    f = gp.Parameter(m, records=1)
-    g = gp.Parameter(m, records=10)
-    f.synchronize = False
-    f.setRecords(2)
-    g[...] = f * g 
-    print(g.records) # this will print g=10 not 20
-    f[...] = 5
-    print(f.records) # this will print f=2 not 5
-    f.synchronize = True
-    print(f.records) # this will print f=5 since the assignment was the last statement performed on f
-
 
 Selective Loading on Solve
 ==========================
