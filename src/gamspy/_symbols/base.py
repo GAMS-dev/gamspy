@@ -4,7 +4,6 @@ import contextlib
 import itertools
 import os
 import threading
-import warnings
 import weakref
 from abc import abstractmethod
 from dataclasses import dataclass
@@ -278,26 +277,6 @@ class BaseSymbol(metaclass=SymbolConstructor):
 
         raise ValidationError(
             f"'{self.name}' has no assignment or definition to graph."
-        )
-
-    @property
-    def synchronize(self) -> bool:
-        """
-        Synchronization state of the symbol. If True, the symbol data
-        will be communicated with GAMS. Otherwise, GAMS state will not be updated.
-
-        Returns
-        -------
-        bool
-        """
-        return True
-
-    @synchronize.setter
-    def synchronize(self, value: bool) -> None:
-        warnings.warn(
-            "`symbol.synchronize` has no effect and will be deprecated in a future release.",
-            category=DeprecationWarning,
-            stacklevel=2,
         )
 
     def sum(
