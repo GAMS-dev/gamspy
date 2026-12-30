@@ -287,10 +287,15 @@ class Container:
         else:
             self._license_path = utils._get_license_path(self.system_directory)
 
-        self._network_license = self._is_network_license()
-        self._default_solvers = utils.getDefaultSolvers(
-            self.system_directory, self._license_path
-        )
+        license_lines = utils._read_license(self._license_path)
+        utils._check_license_expiration(self._license_path, license_lines)
+        self._network_license = utils._is_network_license(license_lines)
+        if utils._is_free_personal_license(license_lines):
+            self._default_solvers = utils._get_personal_default_solvers(
+                self.system_directory
+            )
+        else:
+            self._default_solvers = utils.getDefaultSolvers(self.system_directory)
 
         self._debugging_level = debugging_level
         self._workspace = Workspace(
@@ -1399,12 +1404,6 @@ class Container:
 
         """
         return MIRO_GDX_IN is not None
-
-    def _is_network_license(self) -> bool:
-        with open(self._license_path, encoding="utf-8") as file:
-            lines = file.readlines()
-
-        return bool(lines[0][54] == "+" and lines[4][47] == "N")
 
     def _get_model(self, name: str) -> Model | None:
         name = name.casefold()

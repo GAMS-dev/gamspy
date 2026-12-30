@@ -1,11 +1,14 @@
 from __future__ import annotations
 
 from dataclasses import dataclass
-from datetime import date, datetime, timedelta
+from typing import TYPE_CHECKING
 
 import typer
 
 from .util import echo_json, json_option
+
+if TYPE_CHECKING:
+    from datetime import date
 
 app = typer.Typer(
     short_help="To show your license and gamspy_base directory.",
@@ -102,31 +105,12 @@ class LicenseInfo:
     licensed_solvers: list[str]
 
 
-def _get_expiration_date(lines: list[str]) -> tuple[date, bool]:
-    month = lines[3][0:2]
-    m = month[1] if month[0] == "0" else month[0]
-    mval = 0
-    if "1" <= m <= "9":
-        mval = ord(m) - ord("0")
-    elif "A" <= m <= "Z":
-        mval = ord(m) - ord("A") + 10
-    elif "a" <= m <= "z":
-        mval = ord(m) - ord("a") + 36
-
-    assert mval > 0
-    is_time_limited = month[0] == "0"
-    # GAMS counts a month as 30 days and keeps a time-limited license working
-    # for 30 days after its evaluation period
-    expiration = datetime.strptime(lines[0][48:54], "%y%m%d") + timedelta(
-        days=(mval + 1) * 30
-    )
-    return expiration.date(), is_time_limited
-
-
 def print_expiration_date(lines: list[str]) -> None:
     import rich
 
-    expiration, is_time_limited = _get_expiration_date(lines)
+    import gamspy.utils as utils
+
+    expiration, is_time_limited = utils._get_license_expiration_date(lines)
     if is_time_limited:
         rich.print(
             f"\n[bold]License expiration date[/bold]: {expiration.strftime('%Y-%m-%d')}"
@@ -197,7 +181,7 @@ def show_license() -> LicenseInfo:
     with open(license_path, encoding="utf-8") as license_file:
         lines = [line.strip() for line in license_file.readlines()]
 
-    expiration_date, is_time_limited = _get_expiration_date(lines)
+    expiration_date, is_time_limited = utils._get_license_expiration_date(lines)
     return LicenseInfo(
         path=license_path,
         content="\n".join(lines),

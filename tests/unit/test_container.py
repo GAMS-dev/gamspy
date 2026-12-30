@@ -1840,6 +1840,19 @@ def test_license_path_environment_variable(tmp_path):
 
 
 @pytest.mark.unit
+def test_expired_license(tmp_path):
+    # Starts on 2020-01-01 and is limited to one month.
+    lines = ["_" * 65] * 8
+    lines[0] = "200101".rjust(54, "_").ljust(65, "_")
+    lines[3] = "01".ljust(65, "_")
+    license_path = tmp_path / "expired_license.txt"
+    license_path.write_text("\n".join(lines) + "\n", encoding="utf-8")
+
+    with pytest.raises(ValidationError, match="expired on 2020-03-01"):
+        Container(options=Options(license=str(license_path)))
+
+
+@pytest.mark.unit
 def test_writeSolverOptions():
     m = Container()
     m.writeSolverOptions(

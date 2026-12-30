@@ -9,6 +9,7 @@ import os
 import platform
 import re
 import uuid
+from datetime import date, datetime, timedelta
 from typing import TYPE_CHECKING, TypeVar, cast
 
 import yaml
@@ -86,7 +87,9 @@ def getDefaultSolvers(
     >>> default_solvers = gp.utils.getDefaultSolvers(gamspy_base.directory)
 
     """
-    if license_path is not None and _is_free_personal_license(license_path):
+    if license_path is not None and _is_free_personal_license(
+        _read_license(license_path)
+    ):
         return _get_personal_default_solvers(system_directory)
 
     global _defaults
@@ -111,10 +114,16 @@ def getDefaultSolvers(
     return defaults
 
 
-def _is_free_personal_license(license_path: str) -> bool:
+def _read_license(license_path: str) -> list[str]:
     with open(license_path, encoding="utf-8") as file:
-        lines = file.readlines()
+        return file.readlines()
 
+
+def _is_network_license(lines: list[str]) -> bool:
+    return lines[0][54] == "+" and lines[4][47] == "N"
+
+
+def _is_free_personal_license(lines: list[str]) -> bool:
     return len(lines) > 4 and "FREEPERSONAL" in lines[4]
 
 
@@ -624,6 +633,39 @@ def _get_license_path(system_directory: str) -> str:
 
     # No preinstalled licenses on the machine. Use the demo license.
     return os.path.join(system_directory, "gamslice.txt")
+
+
+def _get_license_expiration_date(lines: list[str]) -> tuple[date, bool]:
+    month = lines[3][0:2]
+    m = month[1] if month[0] == "0" else month[0]
+    mval = 0
+    if "1" <= m <= "9":
+        mval = ord(m) - ord("0")
+    elif "A" <= m <= "Z":
+        mval = ord(m) - ord("A") + 10
+    elif "a" <= m <= "z":
+        mval = ord(m) - ord("a") + 36
+
+    assert mval > 0
+    is_time_limited = month[0] == "0"
+    # GAMS counts a month as 30 days and keeps a time-limited license working
+    # for 30 days after its evaluation period
+    expiration = datetime.strptime(lines[0][48:54], "%y%m%d") + timedelta(
+        days=(mval + 1) * 30
+    )
+    return expiration.date(), is_time_limited
+
+
+def _check_license_expiration(license_path: str, lines: list[str]) -> None:
+    if not lines[3].startswith("0"):
+        return
+
+    expiration, _ = _get_license_expiration_date(lines)
+    if date.today() > expiration:
+        raise ValidationError(
+            f"The GAMSPy license at `{license_path}` expired on {expiration}. "
+            "Run `gamspy install license <access code or path>` to install a valid license."
+        )
 
 
 def _quote_path(path: str | os.PathLike[str]) -> str:
