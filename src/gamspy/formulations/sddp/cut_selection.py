@@ -12,21 +12,20 @@ from gamspy.exceptions import ValidationError
 
 @dataclass(frozen=True)
 class LastCuts:
-    """Keep only the most recently generated cuts, deactivating older ones.
+    """Keep optimality cuts from the most recent iterations during training.
 
-    Every SDDP iteration adds ``n_trials`` cuts per stage transition. If left
-    unbounded, the cut pool grows linearly, and each stage subproblem grows with
-    it. ``LastCuts`` caps the pool at the cuts from the most recent
-    ``keep_iter`` completed iterations, so the subproblems stop growing.
+    Each SDDP iteration adds up to ``n_trials`` optimality cuts per stage
+    transition. At the end of an iteration, ``LastCuts`` keeps the optimality
+    cuts from the most recent ``keep_iter`` completed iterations.
+    Feasibility cuts stay active throughout training.
 
-    Older cuts are only *deactivated*, never deleted, and the full pool is
-    restored at the end of training: cut selection speeds up training without
-    costing the trained policy anything.
+    SDDP deactivates older optimality cuts during training and reactivates
+    them at the end so the trained policy uses the full cut pool.
 
     Parameters
     ----------
     keep_iter : int
-        How many completed iterations' cuts to keep.
+        How many completed iterations' optimality cuts to keep active.
 
     Notes
     -----
@@ -35,9 +34,8 @@ class LastCuts:
     Dual Dynamic Programming*, Journal of Computational and Applied Mathematics
     290:196-208 (2015).
 
-    Because cuts are dropped, the lower bound is no longer monotone during
-    training. Training accounts for this: convergence is confirmed against the
-    full cut pool before it is declared.
+    Deactivating older optimality cuts can reduce the lower bound during
+    training. SDDP checks convergence against the full cut pool.
 
     """
 

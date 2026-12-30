@@ -19,14 +19,14 @@ def test_probabilities_validation():
     with pytest.raises(ValidationError):
         nc.validate(4)
 
-    # negative entry
-    nc = NoiseConfig(
-        parameter=None,
-        scenario_data=scenarios,
-        probabilities=np.array([-0.1, 0.6, 0.5]),
-    )
-    with pytest.raises(ValidationError):
-        nc.validate(4)
+    for probabilities in ([-0.1, 0.6, 0.5], [0.0, 0.5, 0.5]):
+        nc = NoiseConfig(
+            parameter=None,
+            scenario_data=scenarios,
+            probabilities=np.array(probabilities),
+        )
+        with pytest.raises(ValidationError, match="strictly positive"):
+            nc.validate(4)
 
     # does not sum to 1
     nc = NoiseConfig(

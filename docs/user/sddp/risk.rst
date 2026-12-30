@@ -11,7 +11,7 @@ Risk Aversion (CVaR)
 By default SDDP minimises the **expected** total cost, which is the risk-neutral choice. But
 the average is not always what you care about. The :doc:`ClearLake tutorial
 <clearlake>` ends with a simulate summary that is cheap on most paths yet has an
-expensive tail: a median of 0 but a 95th percentile of 1500. When the bad
+expensive tail: a median of 0 and a 95th percentile of 500. When the bad
 outcomes are what matter, you can train a more conservative policy with
 **Conditional Value-at-Risk (CVaR)**.
 

@@ -75,12 +75,11 @@ class SDDPResult:
     def optimality_gap_pct(self) -> float:
         """Estimated optimality gap from the end-of-training Monte-Carlo run.
 
-        Point estimate ``100 * (UB - LB) / |UB|`` where ``UB`` is the mean
+        Point estimate based on ``100 * (UB - LB) / |UB|`` where ``UB`` is the mean
         realised policy cost (``policy_cost_mean``) and ``LB`` the lower bound.
-        The trained policy's expected cost upper-bounds the true optimum, which
-        ``lower_bound`` bounds from below, so this is the "how far from optimal"
-        measure; the ``policy_cost_stderr`` confidence interval communicates the
-        Monte-Carlo uncertainty around it separately.
+        Negative estimates are clipped to zero. For risk-neutral training, the
+        estimate assumes the trained policy is feasible on all modeled paths.
+        Simulation checks feasibility only on the paths it samples.
         """
         if self.policy_cost_paths < 1 or math.isnan(self.policy_cost_mean):
             return float("nan")
@@ -141,10 +140,12 @@ class SDDPResult:
             ci = 1.96 * self.policy_cost_stderr
             lines.append("  " + "-" * 68)
             lines.append(
-                f"  Policy cost          : {_sci(self.policy_cost_mean):>14s} "
+                f"  Policy cost             : {_sci(self.policy_cost_mean):>14s} "
                 f"± {_sci(ci):>12s}   ({self.policy_cost_paths} MC paths, 95% CI)"
             )
-            lines.append(f"  Optimality gap       : {self.optimality_gap_pct:>13.4f} %")
+            lines.append(
+                f"  Estimated optimality gap: {self.optimality_gap_pct:>13.4f} %"
+            )
         lines.append("=" * 72)
         return "\n".join(lines)
 

@@ -102,12 +102,12 @@ so the approximation improves monotonically and never over-estimates the
 cost-to-go.
 
 .. note::
-   Each cut averages over all scenarios and yields one plane (the
+   Each optimality cut combines the scenarios for a trial into one plane (the
    *single-cut* form of SDDP; other variants add one cut per scenario).
-   An iteration adds ``n_trials`` cuts per stage transition, so by default a
-   trained model carries up to ``n_iter * n_trials`` cuts on each
-   :math:`\alpha_{t+1}`. Every cut is kept unless you bound the pool with
-   ``train(cut_selection=...)``; see :doc:`training <training>`.
+   An iteration adds up to ``n_trials`` optimality cuts per stage transition,
+   so a trained model carries at most ``n_iter * n_trials`` optimality cuts
+   on each :math:`\alpha_{t+1}`. By default all these cuts stay active during
+   training. To limit the active pool, see :ref:`sddp_cut_pool`.
 
 The backward pass
 =================

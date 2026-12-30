@@ -103,6 +103,7 @@ class SDDP:
     """
 
     _EPS = 1e-9
+    _MAX_FORWARD_RECOVERIES = 20
 
     def __init__(
         self,
@@ -156,6 +157,9 @@ class SDDP:
         self._alpha: gp.Variable | None = None
         self._approx_cost: gp.Variable | None = None
         self._gp_model: gp.Model | None = None
+        self._phase_one: (
+            tuple[gp.Model, dict[str, tuple[gp.Parameter, gp.Equation]]] | None
+        ) = None
 
         self._loaded_from_save: bool = False
         self._trained: bool = False
@@ -335,7 +339,7 @@ class SDDP:
             2-D numpy array of shape ``(n_stages, n_scenarios)``.
         probabilities : np.ndarray | list[float] | None
             Optional 1-D array of scenario probabilities, shape
-            ``(n_scenarios,)``. Must be non-negative and sum to 1.0. By
+            ``(n_scenarios,)``. Must be positive and sum to 1.0. By
             default None, which makes the scenarios equally likely
             (probability ``1/n_scenarios`` each).
         """
@@ -412,6 +416,7 @@ class SDDP:
         stage_labels = stage_set.toList()
         time_labels = time_set.toList()
         n_stages = len(stage_labels)
+        self._noise.validate(n_stages)
         n_times = len(time_labels)
 
         if n_times % n_stages != 0:
@@ -529,6 +534,15 @@ class SDDP:
         )
         self._cut_intercept = cut_intercept
 
+        # This set saves infeasible subproblems rows where optimality cuts are omitted
+        # so they arent used in the `cuts` equation
+        skip_cut_rows = gp.Set(
+            container,
+            "sddp_skipped_cut_rows",
+            domain=[iteration_set, trial_set, stage_set],
+        )
+        self._skip_cut_rows = skip_cut_rows
+
         trial_labels = trial_set.toList()
 
         # Step 3: Scenario set
@@ -623,11 +637,48 @@ class SDDP:
             slope_total = term if slope_total is None else slope_total + term
         assert slope_total is not None
         cuts[active_cut_iteration_set, trial_set, stage_set].where[
-            active_stage_set[stage_set] & (gp.Ord(stage_set) < gp.Card(stage_set))
+            active_stage_set[stage_set]
+            & (gp.Ord(stage_set) < gp.Card(stage_set))
+            & ~skip_cut_rows[active_cut_iteration_set, trial_set, stage_set]
         ] = (
             alpha[stage_set.lead(1)] - slope_total
             >= cut_intercept[active_cut_iteration_set, trial_set, stage_set]
         )
+
+        feas_cut_ids = gp.Set(container, "sddp_feas_cut_ids")
+        feas_cut_stage = gp.Set(
+            container,
+            "sddp_feas_cut_stage",
+            domain=[feas_cut_ids, stage_set],
+        )
+        feas_cut_intercept = gp.Parameter(
+            container, "sddp_feas_cut_intercept", domain=feas_cut_ids
+        )
+        state_names = gp.Set(
+            container,
+            "sddp_state_names",
+            records=[state_var.name for state_var in self._states],
+        )
+        feas_cut_slopes = gp.Parameter(
+            container,
+            "sddp_feas_cut_slope",
+            domain=[feas_cut_ids, state_names],
+        )
+        weighted_state_at_time = gp.Number(0)
+        for state_var in self._states:
+            slope = feas_cut_slopes[feas_cut_ids, state_var.name]
+            state_at_time = state_var.variable[time_alias]
+            weighted_state_at_time += slope * state_at_time
+        feas_state_term = gp.Sum(
+            time_alias.where[stage_end_map[stage_set, time_alias]],
+            weighted_state_at_time,
+        )
+        feas_cuts = gp.Equation(
+            container, "sddp_feas_cuts", domain=[feas_cut_ids, stage_set]
+        )
+        feas_cuts[feas_cut_ids, stage_set].where[
+            active_stage_set[stage_set] & feas_cut_stage[feas_cut_ids, stage_set]
+        ] = feas_cut_intercept[feas_cut_ids] + feas_state_term <= 0
 
         # Step 7: LP model
         solve_opts = gp.Options(
@@ -641,7 +692,7 @@ class SDDP:
             container,
             "sddp_model",
             problem="lp",
-            equations=list(equations) + [obj_approx, cuts],
+            equations=list(equations) + [obj_approx, cuts, feas_cuts],
             sense=gp.Sense.MIN,
             objective=approx_cost,
         )
@@ -998,6 +1049,11 @@ class SDDP:
         self._user_equations = list(equations)
         self._obj_approx_eq = obj_approx
         self._cuts_eq = cuts
+        self._feas_cuts_eq = feas_cuts
+        self._feas_cut_ids = feas_cut_ids
+        self._feas_cut_stage = feas_cut_stage
+        self._feas_cut_intercept = feas_cut_intercept
+        self._feas_cut_slopes = feas_cut_slopes
         self._solve_opts = solve_opts
         self._gp_model = gp_model
         self._backward_noise = backward_noise
@@ -1271,13 +1327,211 @@ class SDDP:
         failures: list[tuple[str, str, str]],
         iteration_label: str,
         pass_name: str,
+        recovery_limit_reached: bool = False,
     ) -> None:
         fail_stage, fail_trial, fail_scen = failures[0]
+        context = (
+            f"{pass_name} stage '{fail_stage}', trial '{fail_trial}', "
+            f"scenario '{fail_scen}', iteration '{iteration_label}'"
+        )
+        if recovery_limit_reached and self._batch_fails_are_infeas(stat_rep, failures):
+            context += (
+                f" (forward recovery limit of {self._MAX_FORWARD_RECOVERIES} reached)"
+            )
         self._raise_on_solve_failures(
             stat_rep,
             [(trial, scen) for _, trial, scen in failures],
-            f"{pass_name} stage '{fail_stage}', trial '{fail_trial}', scenario '{fail_scen}', iteration '{iteration_label}'",
+            context,
         )
+
+    def _batch_fails_are_infeas(
+        self, stat_rep: gp.Parameter, failures: Sequence[tuple[str, str, str]]
+    ) -> bool:
+        stats = stat_rep.toDict()
+        for _, trial, scenario in failures:
+            mstat = stats.get((trial, scenario, "ModelStat"), 0.0)
+            sstat = stats.get((trial, scenario, "SolveStat"), 0.0)
+            if not _is_infeas(mstat, sstat):
+                return False
+        return True
+
+    def _trial_inputs(
+        self, stage: str, trial: str, scenario: str, *, pass_name: str
+    ) -> tuple[dict[str, float], float]:
+        previous = self._previous_stage_end_time[stage]
+        forward = pass_name == "forward"
+        noise = self._forward_noise if forward else self._backward_noise
+        try:
+            noise_in = float(noise.toDict()[trial, scenario])
+            state: dict[str, float] = {}
+            for state_var in self._states:
+                fixed_state = cast(
+                    "gp.Parameter",
+                    state_var.forward_fixed_state
+                    if forward
+                    else state_var.backward_fixed_state,
+                )
+                state[state_var.name] = float(
+                    fixed_state.toDict()[trial, scenario, previous]
+                )
+            return state, noise_in
+        except KeyError as error:
+            raise ValidationError(
+                f"SDDP {pass_name} stage '{stage}', trial '{trial}', scenario '{scenario}': "
+                "missing input data for the feasibility check."
+            ) from error
+
+    def _build_phase_one(
+        self,
+    ) -> tuple[gp.Model, dict[str, tuple[gp.Parameter, gp.Equation]]]:
+        m = self._container
+        stages = self._stage_set
+        times = self._time_alias
+        previous = gp.Domain(stages, times).where[
+            self._active_stage_set[stages] & self._previous_stage_end_map[stages, times]
+        ]
+        state_links: dict[str, tuple[gp.Parameter, gp.Equation]] = {}
+        for idx, state_var in enumerate(self._states, start=1):
+            value = gp.Parameter(m, f"sddp_phase_one_input_{idx}")
+            link = gp.Equation(
+                m,
+                f"sddp_phase_one_link_{idx}",
+                definition=gp.Sum(previous, state_var.variable[times]) == value,
+            )
+            state_links[state_var.name] = value, link
+
+        relaxed_equations = [*self._user_equations, self._feas_cuts_eq]
+        stage_model = gp.Model(
+            m,
+            "sddp_feasibility",
+            problem="LP",
+            equations=relaxed_equations + [link for _, link in state_links.values()],
+        )
+        relaxation = stage_model.feasibilityRelaxation(equations=relaxed_equations)
+        phase_one_lp = relaxation.model
+        return phase_one_lp, state_links
+
+    def _solve_phase_one(
+        self, stage: str, state: dict[str, float], noise: float
+    ) -> tuple[float, dict[str, float]]:
+        context = f"phase I at stage '{stage}'"
+        if self._active_stage_set.toList() != [stage]:
+            raise ValidationError(f"SDDP {context}: stage must be active.")
+        state = self._resolve_state(state)
+        if not np.isfinite([noise, *state.values()]).all():
+            raise ValidationError(f"SDDP {context}: state and noise must be finite.")
+
+        if self._phase_one is None:
+            self._phase_one = self._build_phase_one()
+        model, state_links = self._phase_one
+
+        noise_param = cast("NoiseConfig", self._noise).parameter
+        noise_tmp = noise_param.toValue()
+        previous = self._previous_stage_end_time[stage]
+        orig_bounds = [
+            (
+                state_var.variable,
+                state_var.variable.lo[previous].toValue(),
+                state_var.variable.up[previous].toValue(),
+            )
+            for state_var in self._states
+        ]
+
+        try:
+            noise_param[...] = noise
+            for variable, _, _ in orig_bounds:
+                input_param, _ = state_links[variable.name]
+                input_param[...] = state[variable.name]
+                # The link equation alone fixes this input and carries its marginal.
+                variable.lo[previous] = gp.SpecialValues.NEGINF
+                variable.up[previous] = gp.SpecialValues.POSINF
+
+            model.solve(
+                solver=self._solver,
+                solver_options=self._solver_opts,
+                options=gp.Options(merge_strategy="merge"),
+            )
+            stats = (model.status.value, model.solve_status.value)
+            if _solve_failed(*stats):
+                raise _solve_status_error(*stats, context)
+
+            violation = model.objective_value
+            slopes = {
+                name: float(link.toValue("marginal"))
+                for name, (_, link) in state_links.items()
+            }
+            if not np.isfinite([violation, *slopes.values()]).all():
+                raise ValidationError(f"SDDP {context}: non-finite violation or slope.")
+            return violation, slopes
+        finally:
+            noise_param[...] = noise_tmp
+            for variable, lower, upper in orig_bounds:
+                variable.lo[previous] = lower
+                variable.up[previous] = upper
+
+    def _add_feasibility_cut(
+        self,
+        stage: str,
+        state: dict[str, float],
+        violation: float,
+        slopes: dict[str, float],
+    ) -> None:
+        # y = a + sum_i(m_i * x_i)   ->   a = y - sum_i(m_i * x_i)
+        # intercept = violation - sum_i(slope_i * state_i)
+        for name, slope in slopes.items():
+            violation -= slope * state[name]
+        intercept = violation
+        if not np.isfinite(intercept):
+            raise ValidationError(f"SDDP stage '{stage}': non-finite cut intercept.")
+
+        cut_ids = self._feas_cut_ids.toList()
+        cut_id = f"feas_cut{len(cut_ids) + 1}"
+        self._feas_cut_ids.setRecords([*cut_ids, cut_id])
+        self._feas_cut_intercept[cut_id] = intercept
+        for name, slope in slopes.items():
+            self._feas_cut_slopes[cut_id, name] = slope
+        self._feas_cut_stage[cut_id, stage] = True
+
+    def _add_trial_feas_cut(
+        self, stage: str, trial: str, scenario: str, *, pass_name: str
+    ) -> bool:
+        # Stage 1 receives the initial state and has no preceding stage
+        stage_index = self._stage_labels.index(stage)
+        if stage_index == 0:
+            return False
+
+        # Measure the shortfall in Phase I
+        state, noise = self._trial_inputs(stage, trial, scenario, pass_name=pass_name)
+        violation, slopes = self._solve_phase_one(stage, state, noise)
+        if violation <= 0:
+            return False
+
+        # Restrict the preceding stage's outgoing state
+        previous_stage = self._stage_labels[stage_index - 1]
+        self._add_feasibility_cut(previous_stage, state, violation, slopes)
+        return True
+
+    def _recover_batch(
+        self,
+        stat_rep: gp.Parameter,
+        failures: list[tuple[str, str, str]],
+        *,
+        pass_name: str,
+    ) -> bool:
+        if not self._batch_fails_are_infeas(stat_rep, failures):
+            return False
+
+        if pass_name == "backward":
+            self._restore_user_bounds()
+        for state_var in self._states:
+            state_var.restore_bounds(self._time_set)
+
+        for stage, trial, scenario in failures:
+            if not self._add_trial_feas_cut(
+                stage, trial, scenario, pass_name=pass_name
+            ):
+                return False
+        return True
 
     def _get_initial_stage_failures(self) -> list[tuple[str]]:
         stat_rep = self._initial_stage_stat_rep.toDense()
@@ -1482,6 +1736,9 @@ class SDDP:
         gp_model = self._gp_model
         solve_opts = self._solve_opts
         backward_scenario_dict = self._backward_scenario_dict
+        backward_scenario_set = backward_scenario_dict.scenario_set
+        back_trials = gp.Set(self._container, domain=trial_set)
+        skip_cut_rows = self._skip_cut_rows
         forward_scenario_dict = self._forward_scenario_dict
         scenario_prob = self._scenario_prob
 
@@ -1646,349 +1903,469 @@ class SDDP:
                     ] = 0
 
                 # Backward pass
-                with gp.Loop(
-                    gp.Domain(backward_step_alias, backward_stage_alias).where[
-                        backward_stage_map[backward_step_alias, backward_stage_alias]
+                before_stage = len(stage_labels) + 1
+                while before_stage > 2:
+                    with gp.Loop(
+                        gp.Domain(backward_step_alias, backward_stage_alias).where[
+                            backward_stage_map[
+                                backward_step_alias, backward_stage_alias
+                            ]
+                            & (gp.Ord(backward_stage_alias) < before_stage)
+                        ]
+                    ) as backward_loop:
+                        # Activate the current backward stage
+                        active_stage_set[stage_set] = False
+                        active_stage_set[backward_stage_alias] = True
+
+                        # A trial in this solve supplies a cut for the preceding stage
+                        back_trials[trial_set] = ~skip_cut_rows[
+                            iteration_label, trial_set, backward_stage_alias.lag(1)
+                        ]
+                        backward_scenario_set[trial_set, scenario_set] = back_trials[
+                            trial_set
+                        ]
+                        backward_stat_rep[...] = 0
+                        with gp.If(gp.Card(back_trials) == 0):
+                            active_cut_iteration_set[iteration_label] = True
+                            backward_loop.Continue  # noqa: B018
+
+                        # Restore user bounds + scatter each state's trial level.
+                        # GUSS leaves a state variable fixed at the prior batch's
+                        # last scenario, which would pin the current stage's free
+                        # decision variable at a stale value.
+                        for state_var in self._states:
+                            assert state_var.backward_fixed_state is not None
+                            assert state_var.trial_values is not None
+                            state_var.restore_bounds(time_set)
+                            # Scatter: fix x_s[prev_last_of_wloop] at trial level[i]
+                            state_var.backward_fixed_state[
+                                trial_set, scenario_set, time_set
+                            ] = 0
+                            state_var.backward_fixed_state[
+                                trial_set, scenario_set, time_alias
+                            ].where[
+                                previous_stage_end_map[backward_stage_alias, time_alias]
+                            ] = state_var.trial_values[trial_set, time_alias]
+
+                        # Scatter: inject inflow scenario for this stage (same for all i)
+                        backward_noise[trial_set, scenario_set] = (
+                            stage_scenario_noise[backward_stage_alias, scenario_set]
+                            + gp.SpecialValues.EPS
+                        )
+
+                        # Solve every scenario for each selected trial in one batch
+                        gp_model.solve(
+                            solver=self._solver,
+                            solver_options=self._solver_opts,
+                            options=solve_opts,
+                            scenario=backward_scenario_dict,
+                        )
+
+                        mstat = backward_stat_rep[
+                            back_trials, scenario_set, "ModelStat"
+                        ]
+                        sstat = backward_stat_rep[
+                            back_trials, scenario_set, "SolveStat"
+                        ]
+                        backward_failures[
+                            backward_stage_alias, back_trials, scenario_set
+                        ] = _solve_failed(mstat, sstat)
+                        with gp.If(gp.Card(backward_failures) > 0):
+                            active_cut_iteration_set[iteration_label] = False
+                            infeas_cases = gp.Domain(back_trials, scenario_set).where[
+                                _is_infeas(mstat, sstat)
+                            ]
+                            with gp.If(
+                                gp.Sum(infeas_cases, 1) != gp.Card(backward_failures)
+                            ):
+                                backward_loop.Break  # noqa: B018
+
+                            # A cost cut needs successful results for every scenario of its trial.
+                            failed_scenarios = scenario_set.where[
+                                backward_failures[
+                                    backward_stage_alias, trial_set, scenario_set
+                                ]
+                            ]
+                            back_trials[trial_set].where[
+                                gp.Sum(failed_scenarios, 1) > 0
+                            ] = False
+
+                        # Change-of-measure weight per scenario: nominal probability,
+                        # or the CVaR Rockafellar-Uryasev weight when risk-averse.
+                        if isinstance(risk, CVaR):
+                            self._cvar_backward_weights(
+                                risk,
+                                cvar_tail_mass,
+                                cvar_weight,
+                                backward_approx_cost,
+                                scenario_prob,
+                                scenario_alias,
+                                back_trials,
+                                scenario_set,
+                            )
+                            weight = cvar_weight[back_trials, scenario_set]
+                        else:
+                            weight = scenario_prob[scenario_set]
+
+                        # Cut slope, per state: weighted x_s.m[prev_last] over scenarios.
+                        for state_var in self._states:
+                            assert state_var.cut_slope_accumulator is not None
+                            assert state_var.backward_state_marginal is not None
+                            state_var.cut_slope_accumulator[back_trials] = gp.Sum(
+                                gp.Domain(scenario_set, time_alias).where[
+                                    previous_stage_end_map[
+                                        backward_stage_alias, time_alias
+                                    ]
+                                ],
+                                weight
+                                * state_var.backward_state_marginal[
+                                    back_trials, scenario_set, time_alias
+                                ],
+                            )
+
+                        # Cut intercept (shared): V(trial) - sum_s slope_s * trial_s.
+                        # Uses LP strong duality:
+                        # delta = E[approx_cost.l] - sum_s slope_s*x0_s.
+                        slope_dot_trial = None
+                        for state_var in self._states:
+                            assert state_var.cut_slope_accumulator is not None
+                            assert state_var.trial_values is not None
+                            term = state_var.cut_slope_accumulator[
+                                back_trials
+                            ] * gp.Sum(
+                                time_alias.where[
+                                    previous_stage_end_map[
+                                        backward_stage_alias, time_alias
+                                    ]
+                                ],
+                                state_var.trial_values[back_trials, time_alias],
+                            )
+                            slope_dot_trial = (
+                                term
+                                if slope_dot_trial is None
+                                else slope_dot_trial + term
+                            )
+                        assert slope_dot_trial is not None
+                        cut_intercept_accumulator[back_trials] = (
+                            gp.Sum(
+                                scenario_set,
+                                weight
+                                * backward_approx_cost[back_trials, scenario_set],
+                            )
+                            - slope_dot_trial
+                        )
+
+                        # Store the slopes and intercept for each successful trial
+                        for state_var in self._states:
+                            assert state_var.cut_slope is not None
+                            assert state_var.cut_slope_accumulator is not None
+                            state_var.cut_slope[
+                                iteration_label, back_trials, backward_stage_alias
+                            ] = state_var.cut_slope_accumulator[back_trials]
+                        cut_intercept[
+                            iteration_label, back_trials, backward_stage_alias.lag(1)
+                        ] = cut_intercept_accumulator[back_trials]
+                        with gp.If(gp.Card(backward_failures) > 0):
+                            backward_loop.Break  # noqa: B018
+                        active_cut_iteration_set[iteration_label] = True
+
+                    failures = backward_failures.toList()
+                    if not failures:
+                        break
+
+                    try:
+                        recovered = self._recover_batch(
+                            backward_stat_rep, failures, pass_name="backward"
+                        )
+                    except (GamspyException, ValidationError) as error:
+                        _restore_sigint()
+                        self._cleanup_solve_failure(error, iteration_label)
+                        raise
+
+                    if not recovered:
+                        try:
+                            self._handle_batch_failure(
+                                backward_stat_rep,
+                                failures,
+                                iteration_label,
+                                pass_name="backward",
+                            )
+                            result.stop_reason = "interrupted"
+                            interrupted = True
+                            break
+                        finally:
+                            _restore_sigint()
+
+                    # Keep the healthy cost cuts and leave the failed trials' rows out.
+                    failed_stage = failures[0][0]
+                    failed_stage_index = stage_labels.index(failed_stage)
+                    previous_stage = stage_labels[failed_stage_index - 1]
+                    failed_scenarios = scenario_set.where[
+                        backward_failures[failed_stage, trial_set, scenario_set]
                     ]
-                ) as backward_loop:
-                    # Activate the current backward stage
+                    skip_cut_rows[iteration_label, trial_set, previous_stage].where[
+                        gp.Sum(failed_scenarios, 1) > 0
+                    ] = True
+                    backward_failures[...] = False
+                    active_cut_iteration_set[iteration_label] = True
+
+                    # Continue strictly before the batch we already solved.
+                    before_stage = failed_stage_index + 1
+
+                if interrupted:
+                    break
+
+                # Feasibility cuts may need several retries to reach earlier stages.
+                for forward_attempt in range(self._MAX_FORWARD_RECOVERIES + 1):
+                    # Forward stage 1: wait-and-see GUSS batch
                     active_stage_set[stage_set] = False
-                    active_stage_set[backward_stage_alias] = True
+                    active_stage_set[stage_labels[0]] = True
 
-                    # Restore user bounds + scatter each state's trial level.
-                    # GUSS leaves a state variable fixed at the prior batch's
-                    # last scenario, which would pin the current stage's free
-                    # decision variable at a stale value.
+                    # Restore user bounds + fix each state at its initial level.
+                    # GUSS leaves variables at the prior batch's last scenario, same
+                    # as the backward sweep.
                     for state_var in self._states:
-                        assert state_var.backward_fixed_state is not None
-                        assert state_var.trial_values is not None
+                        assert state_var.initial_stage_fixed_state is not None
+                        assert state_var.initial_stage_state_level is not None
                         state_var.restore_bounds(time_set)
-                        # Scatter: fix x_s[prev_last_of_wloop] at trial level[i]
-                        state_var.backward_fixed_state[
-                            trial_set, scenario_set, time_set
-                        ] = 0
-                        state_var.backward_fixed_state[
-                            trial_set, scenario_set, time_alias
-                        ].where[
-                            previous_stage_end_map[backward_stage_alias, time_alias]
-                        ] = state_var.trial_values[trial_set, time_alias]
+                        state_var.initial_stage_fixed_state[scenario_set, time_set] = 0
+                        state_var.initial_stage_fixed_state[
+                            scenario_set, initial_state_time
+                        ] = max(
+                            state_var.initial_state
+                            if state_var.initial_state is not None
+                            else state_var.lower_bound,
+                            self._EPS,
+                        )
+                        state_var.initial_stage_state_level[scenario_set, time_set] = 0
 
-                    # Scatter: inject inflow scenario for this stage (same for all i)
-                    backward_noise[trial_set, scenario_set] = (
-                        stage_scenario_noise[backward_stage_alias, scenario_set]
+                    # Scatter: precip per scenario (shared)
+                    initial_stage_noise[scenario_set] = (
+                        stage_scenario_noise[stage_labels[0], scenario_set]
                         + gp.SpecialValues.EPS
                     )
+                    initial_stage_approx_cost[scenario_set] = 0
+                    initial_stage_cost[scenario_set] = 0
 
-                    # GUSS solve: (n_trials x n_scenarios) LPs in one batch
-                    backward_stat_rep[...] = 0
+                    self._initial_stage_stat_rep[...] = 0
                     gp_model.solve(
                         solver=self._solver,
                         solver_options=self._solver_opts,
                         options=solve_opts,
-                        scenario=backward_scenario_dict,
+                        scenario=initial_stage_scenario_dict,
                     )
+                    failures = self._get_initial_stage_failures()
+                    if failures:
+                        try:
+                            self._raise_on_solve_failures(
+                                self._initial_stage_stat_rep,
+                                failures,
+                                f"initial stage '{stage_labels[0]}', iteration '{iteration_label}', scenario '{failures[0][0]}'",
+                                iteration_label,
+                            )
+                            result.stop_reason = "interrupted"
+                            interrupted = True
+                            break
+                        finally:
+                            _restore_sigint()
 
-                    backward_failures[backward_stage_alias, trial_set, scenario_set] = (
-                        _solve_failed(
-                            backward_stat_rep[trial_set, scenario_set, "ModelStat"],
-                            backward_stat_rep[trial_set, scenario_set, "SolveStat"],
-                        )
-                    )
-                    with gp.If(gp.Card(backward_failures) > 0):
-                        # Discard the failed iteration before any results are used
-                        active_cut_iteration_set[iteration_label] = False
-                        backward_loop.Break  # noqa: B018
-
-                    # Change-of-measure weight per scenario: nominal probability,
-                    # or the CVaR Rockafellar-Uryasev weight when risk-averse.
-                    if isinstance(risk, CVaR):
-                        self._cvar_backward_weights(
-                            risk,
-                            cvar_tail_mass,
-                            cvar_weight,
-                            backward_approx_cost,
-                            scenario_prob,
-                            scenario_alias,
-                            trial_set,
-                            scenario_set,
-                        )
-                        weight = cvar_weight[trial_set, scenario_set]
-                    else:
-                        weight = scenario_prob[scenario_set]
-
-                    # Cut slope, per state: weighted x_s.m[prev_last] over scenarios.
-                    for state_var in self._states:
-                        assert state_var.cut_slope_accumulator is not None
-                        assert state_var.backward_state_marginal is not None
-                        state_var.cut_slope_accumulator[trial_set] = gp.Sum(
-                            gp.Domain(scenario_set, time_alias).where[
-                                previous_stage_end_map[backward_stage_alias, time_alias]
-                            ],
-                            weight
-                            * state_var.backward_state_marginal[
-                                trial_set, scenario_set, time_alias
-                            ],
-                        )
-
-                    # Cut intercept (shared): V(trial) - sum_s slope_s * trial_s.
-                    # Uses LP strong duality:
-                    # delta = E[approx_cost.l] - sum_s slope_s*x0_s.
-                    slope_dot_trial = None
-                    for state_var in self._states:
-                        assert state_var.cut_slope_accumulator is not None
-                        assert state_var.trial_values is not None
-                        term = state_var.cut_slope_accumulator[trial_set] * gp.Sum(
-                            time_alias.where[
-                                previous_stage_end_map[backward_stage_alias, time_alias]
-                            ],
-                            state_var.trial_values[trial_set, time_alias],
-                        )
-                        slope_dot_trial = (
-                            term if slope_dot_trial is None else slope_dot_trial + term
-                        )
-                    assert slope_dot_trial is not None
-                    cut_intercept_accumulator[trial_set] = (
-                        gp.Sum(
-                            scenario_set,
-                            weight * backward_approx_cost[trial_set, scenario_set],
-                        )
-                        - slope_dot_trial
-                    )
-
-                    # Store cut: per-state slope, shared intercept; activate active_cut_iteration_set.
-                    for state_var in self._states:
-                        assert state_var.cut_slope is not None
-                        assert state_var.cut_slope_accumulator is not None
-                        state_var.cut_slope[
-                            iteration_label, trial_set, backward_stage_alias
-                        ] = state_var.cut_slope_accumulator[trial_set]
-                    cut_intercept[
-                        iteration_label, trial_set, backward_stage_alias.lag(1)
-                    ] = cut_intercept_accumulator[trial_set]
-                    active_cut_iteration_set[iteration_label] = True
-
-                failures = backward_failures.toList()
-                if failures:
-                    try:
-                        self._handle_batch_failure(
-                            backward_stat_rep,
-                            failures,
-                            iteration_label,
-                            pass_name="backward",
-                        )
-                        result.stop_reason = "interrupted"
-                        break
-                    finally:
-                        _restore_sigint()
-
-                # Forward stage 1: wait-and-see GUSS batch
-                active_stage_set[stage_set] = False
-                active_stage_set[stage_labels[0]] = True
-
-                # Restore user bounds + fix each state at its initial level.
-                # GUSS leaves variables at the prior batch's last scenario, same
-                # as the backward sweep.
-                for state_var in self._states:
-                    assert state_var.initial_stage_fixed_state is not None
-                    assert state_var.initial_stage_state_level is not None
-                    state_var.restore_bounds(time_set)
-                    state_var.initial_stage_fixed_state[scenario_set, time_set] = 0
-                    state_var.initial_stage_fixed_state[
-                        scenario_set, initial_state_time
-                    ] = max(
-                        state_var.initial_state
-                        if state_var.initial_state is not None
-                        else state_var.lower_bound,
-                        self._EPS,
-                    )
-                    state_var.initial_stage_state_level[scenario_set, time_set] = 0
-
-                # Scatter: precip per scenario (shared)
-                initial_stage_noise[scenario_set] = (
-                    stage_scenario_noise[stage_labels[0], scenario_set]
-                    + gp.SpecialValues.EPS
-                )
-                initial_stage_approx_cost[scenario_set] = 0
-                initial_stage_cost[scenario_set] = 0
-
-                self._initial_stage_stat_rep[...] = 0
-                gp_model.solve(
-                    solver=self._solver,
-                    solver_options=self._solver_opts,
-                    options=solve_opts,
-                    scenario=initial_stage_scenario_dict,
-                )
-                failures = self._get_initial_stage_failures()
-                if failures:
-                    try:
-                        self._raise_on_solve_failures(
-                            self._initial_stage_stat_rep,
-                            failures,
-                            f"initial stage '{stage_labels[0]}', iteration '{iteration_label}', scenario '{failures[0][0]}'",
-                            iteration_label,
-                        )
-                        result.stop_reason = "interrupted"
-                        break
-                    finally:
-                        _restore_sigint()
-
-                convergence_metrics[iteration_label, "lo"] = gp.Sum(
-                    scenario_set,
-                    scenario_prob[scenario_set]
-                    * initial_stage_approx_cost[scenario_set],
-                )
-
-                # Per-trial stage-1 cost: pick each trial's pre-sampled scenario
-                forward_path_cost[iteration_label, trial_set] = gp.Sum(
-                    scenario_set.where[
-                        sampled_path[
-                            iteration_label, stage_labels[0], trial_set, scenario_set
-                        ]
-                    ],
-                    initial_stage_cost[scenario_set],
-                )
-
-                # Per-trial forward state per state: x_s[last_of_w1] from the
-                # trial's sampled scenario.
-                for state_var in self._states:
-                    assert state_var.current_forward_state is not None
-                    assert state_var.forward_state_history is not None
-                    assert state_var.initial_stage_state_level is not None
-                    state_var.current_forward_state[trial_set] = gp.Sum(
-                        gp.Domain(scenario_set, time_alias).where[
+                    # Per-trial stage-1 cost: pick each trial's pre-sampled scenario
+                    forward_path_cost[iteration_label, trial_set] = gp.Sum(
+                        scenario_set.where[
                             sampled_path[
                                 iteration_label,
                                 stage_labels[0],
                                 trial_set,
                                 scenario_set,
                             ]
-                            & stage_end_map[stage_labels[0], time_alias]
                         ],
-                        state_var.initial_stage_state_level[scenario_set, time_alias],
-                    )
-                    state_var.forward_state_history[
-                        iteration_label, stage_labels[1], trial_set
-                    ] = state_var.current_forward_state[trial_set]
-
-                # Forward pass:
-                with gp.Loop(
-                    forward_stage_alias.where[forward_stage_set[forward_stage_alias]]
-                ) as forward_loop:
-                    active_stage_set[stage_set] = False
-                    active_stage_set[forward_stage_alias] = True
-
-                    # Select the pre-sampled inflow scenario for each trial point
-                    forward_scenario_set[trial_set, scenario_set] = False
-                    forward_scenario_set[trial_set, scenario_set].where[
-                        sampled_path[
-                            iteration_label,
-                            forward_stage_alias,
-                            trial_set,
-                            scenario_set,
-                        ]
-                    ] = True
-
-                    # Scatter: inject inflow from sampled scenario
-                    forward_noise[trial_set, scenario_set] = 0
-                    forward_noise[trial_set, scenario_set].where[
-                        forward_scenario_set[trial_set, scenario_set]
-                    ] = (
-                        stage_scenario_noise[forward_stage_alias, scenario_set]
-                        + gp.SpecialValues.EPS
+                        initial_stage_cost[scenario_set],
                     )
 
-                    # Per state: restore bounds, fix x_s[prev_last] at the forward
-                    # state, reset its level extract.
+                    # Per-trial forward state per state: x_s[last_of_w1] from the
+                    # trial's sampled scenario.
                     for state_var in self._states:
-                        assert state_var.forward_fixed_state is not None
-                        assert state_var.forward_state_level is not None
-                        assert state_var.current_forward_state is not None
-                        state_var.restore_bounds(time_set)
-                        state_var.forward_fixed_state[
-                            trial_set, scenario_set, time_set
-                        ] = 0
-                        # Preserve explicit zero updates for GUSS UpdateType 2.
-                        state_var.forward_fixed_state[
-                            trial_set, scenario_set, time_alias
-                        ].where[
-                            forward_scenario_set[trial_set, scenario_set]
-                            & previous_stage_end_map[forward_stage_alias, time_alias]
-                        ] = (
-                            state_var.current_forward_state[trial_set]
-                            + gp.SpecialValues.EPS
-                        )
-                        state_var.forward_state_level[
-                            trial_set, scenario_set, time_set
-                        ] = 0
-
-                    # Reset shared extract containers
-                    forward_approx_cost[trial_set, scenario_set] = 0
-                    forward_stage_cost[trial_set, scenario_set] = 0
-
-                    # GUSS solve
-                    forward_stat_rep[...] = 0
-                    gp_model.solve(
-                        solver=self._solver,
-                        solver_options=self._solver_opts,
-                        options=solve_opts,
-                        scenario=forward_scenario_dict,
-                    )
-
-                    # only for the sampled scenarios in this pass
-                    for_solve_failed = _solve_failed(
-                        forward_stat_rep[trial_set, scenario_set, "ModelStat"],
-                        forward_stat_rep[trial_set, scenario_set, "SolveStat"],
-                    )
-
-                    forward_failures[forward_stage_alias, trial_set, scenario_set] = (
-                        forward_scenario_set[trial_set, scenario_set] & for_solve_failed
-                    )
-
-                    with gp.If(gp.Card(forward_failures) > 0):
-                        active_cut_iteration_set[iteration_label] = False
-                        forward_loop.Break  # noqa: B018
-
-                    # Accumulate stage cost into forward_path_cost
-                    forward_path_cost[iteration_label, trial_set] = forward_path_cost[
-                        iteration_label, trial_set
-                    ] + gp.Sum(
-                        scenario_set.where[
-                            forward_scenario_set[trial_set, scenario_set]
-                        ],
-                        forward_stage_cost[trial_set, scenario_set],
-                    )
-
-                    # Advance each state for the next stage
-                    for state_var in self._states:
-                        assert state_var.forward_state_level is not None
                         assert state_var.current_forward_state is not None
                         assert state_var.forward_state_history is not None
+                        assert state_var.initial_stage_state_level is not None
                         state_var.current_forward_state[trial_set] = gp.Sum(
                             gp.Domain(scenario_set, time_alias).where[
-                                forward_scenario_set[trial_set, scenario_set]
-                                & stage_end_map[forward_stage_alias, time_alias]
+                                sampled_path[
+                                    iteration_label,
+                                    stage_labels[0],
+                                    trial_set,
+                                    scenario_set,
+                                ]
+                                & stage_end_map[stage_labels[0], time_alias]
                             ],
-                            state_var.forward_state_level[
-                                trial_set, scenario_set, time_alias
+                            state_var.initial_stage_state_level[
+                                scenario_set, time_alias
                             ],
                         )
                         state_var.forward_state_history[
-                            iteration_label, forward_stage_alias.lead(1), trial_set
+                            iteration_label, stage_labels[1], trial_set
                         ] = state_var.current_forward_state[trial_set]
 
-                failures = forward_failures.toList()
-                if failures:
+                    # Forward pass:
+                    with gp.Loop(
+                        forward_stage_alias.where[
+                            forward_stage_set[forward_stage_alias]
+                        ]
+                    ) as forward_loop:
+                        active_stage_set[stage_set] = False
+                        active_stage_set[forward_stage_alias] = True
+
+                        # Select the pre-sampled inflow scenario for each trial point
+                        forward_scenario_set[trial_set, scenario_set] = False
+                        forward_scenario_set[trial_set, scenario_set].where[
+                            sampled_path[
+                                iteration_label,
+                                forward_stage_alias,
+                                trial_set,
+                                scenario_set,
+                            ]
+                        ] = True
+
+                        # Scatter: inject inflow from sampled scenario
+                        forward_noise[trial_set, scenario_set] = 0
+                        forward_noise[trial_set, scenario_set].where[
+                            forward_scenario_set[trial_set, scenario_set]
+                        ] = (
+                            stage_scenario_noise[forward_stage_alias, scenario_set]
+                            + gp.SpecialValues.EPS
+                        )
+
+                        # Per state: restore bounds, fix x_s[prev_last] at the forward
+                        # state, reset its level extract.
+                        for state_var in self._states:
+                            assert state_var.forward_fixed_state is not None
+                            assert state_var.forward_state_level is not None
+                            assert state_var.current_forward_state is not None
+                            state_var.restore_bounds(time_set)
+                            state_var.forward_fixed_state[
+                                trial_set, scenario_set, time_set
+                            ] = 0
+                            # Preserve explicit zero updates for GUSS UpdateType 2.
+                            state_var.forward_fixed_state[
+                                trial_set, scenario_set, time_alias
+                            ].where[
+                                forward_scenario_set[trial_set, scenario_set]
+                                & previous_stage_end_map[
+                                    forward_stage_alias, time_alias
+                                ]
+                            ] = (
+                                state_var.current_forward_state[trial_set]
+                                + gp.SpecialValues.EPS
+                            )
+                            state_var.forward_state_level[
+                                trial_set, scenario_set, time_set
+                            ] = 0
+
+                        # Reset shared extract containers
+                        forward_approx_cost[trial_set, scenario_set] = 0
+                        forward_stage_cost[trial_set, scenario_set] = 0
+
+                        # GUSS solve
+                        forward_stat_rep[...] = 0
+                        gp_model.solve(
+                            solver=self._solver,
+                            solver_options=self._solver_opts,
+                            options=solve_opts,
+                            scenario=forward_scenario_dict,
+                        )
+
+                        # only for the sampled scenarios in this pass
+                        for_solve_failed = _solve_failed(
+                            forward_stat_rep[trial_set, scenario_set, "ModelStat"],
+                            forward_stat_rep[trial_set, scenario_set, "SolveStat"],
+                        )
+
+                        forward_failures[
+                            forward_stage_alias, trial_set, scenario_set
+                        ] = (
+                            forward_scenario_set[trial_set, scenario_set]
+                            & for_solve_failed
+                        )
+
+                        with gp.If(gp.Card(forward_failures) > 0):
+                            active_cut_iteration_set[iteration_label] = False
+                            forward_loop.Break  # noqa: B018
+
+                        # Accumulate stage cost into forward_path_cost
+                        forward_path_cost[iteration_label, trial_set] = (
+                            forward_path_cost[iteration_label, trial_set]
+                            + gp.Sum(
+                                scenario_set.where[
+                                    forward_scenario_set[trial_set, scenario_set]
+                                ],
+                                forward_stage_cost[trial_set, scenario_set],
+                            )
+                        )
+
+                        # Advance each state for the next stage
+                        for state_var in self._states:
+                            assert state_var.forward_state_level is not None
+                            assert state_var.current_forward_state is not None
+                            assert state_var.forward_state_history is not None
+                            state_var.current_forward_state[trial_set] = gp.Sum(
+                                gp.Domain(scenario_set, time_alias).where[
+                                    forward_scenario_set[trial_set, scenario_set]
+                                    & stage_end_map[forward_stage_alias, time_alias]
+                                ],
+                                state_var.forward_state_level[
+                                    trial_set, scenario_set, time_alias
+                                ],
+                            )
+                            state_var.forward_state_history[
+                                iteration_label, forward_stage_alias.lead(1), trial_set
+                            ] = state_var.current_forward_state[trial_set]
+
+                    failures = forward_failures.toList()
+                    if not failures:
+                        break
+
+                    limit_reached = forward_attempt == self._MAX_FORWARD_RECOVERIES
+                    try:
+                        if not limit_reached and self._recover_batch(
+                            forward_stat_rep, failures, pass_name="forward"
+                        ):
+                            forward_failures[...] = False
+                            active_cut_iteration_set[iteration_label] = True
+                            if self._verbose:
+                                print(
+                                    f"  {iteration_label:>12s}:  forward recovery "
+                                    f"{forward_attempt + 1}/"
+                                    f"{self._MAX_FORWARD_RECOVERIES} "
+                                    f"after infeasibility at stage '{failures[0][0]}'"
+                                )
+                            continue
+                    except (GamspyException, ValidationError) as error:
+                        _restore_sigint()
+                        self._cleanup_solve_failure(error, iteration_label)
+                        raise
+
                     try:
                         self._handle_batch_failure(
                             forward_stat_rep,
                             failures,
                             iteration_label,
                             pass_name="forward",
+                            recovery_limit_reached=limit_reached,
                         )
                         result.stop_reason = "interrupted"
+                        interrupted = True
                         break
                     finally:
                         _restore_sigint()
+
+                if interrupted:
+                    break
+
+                convergence_metrics[iteration_label, "lo"] = gp.Sum(
+                    scenario_set,
+                    scenario_prob[scenario_set]
+                    * initial_stage_approx_cost[scenario_set],
+                )
 
                 # Upper bound
                 # Average total-path cost across all n_trials forward trajectories
@@ -2968,6 +3345,15 @@ def _solve_failed(
     invalid_mstat = mstat != _OPTIMAL_MODEL_STATUS
     invalid_sstat = sstat != _NORMAL_SOLVE_STATUS
     return invalid_mstat | invalid_sstat
+
+
+def _is_infeas(
+    mstat: float | ImplicitParameter, sstat: float | ImplicitParameter
+) -> bool | Expression:
+    return (sstat == _NORMAL_SOLVE_STATUS) & (
+        (mstat == ModelStatus.InfeasibleGlobal.value)
+        | (mstat == ModelStatus.InfeasibleNoSolution.value)
+    )
 
 
 def _describe_stat(
