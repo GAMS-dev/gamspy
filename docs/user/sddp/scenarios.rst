@@ -40,8 +40,9 @@ Describing the noise
 Probabilities
 =============
 
-By default the scenarios are equally likely. Pass ``probabilities`` to weight
-them, a 1-D array of length ``n_scenarios`` that is non-negative and sums to 1:
+By default the scenarios are equally likely. To weight them, pass
+``probabilities`` as a 1-D array of length ``n_scenarios`` with positive
+entries that sum to 1.
 
 .. code-block:: python
 
@@ -59,7 +60,7 @@ same mechanism.
 .. note::
    ``set_noise()`` validates the inputs: ``scenario_data`` must be 2-D with one
    row per stage and at least one scenario column, and ``probabilities`` (when
-   given) must be 1-D, match the number of scenarios, be non-negative, and sum
+   given) must be 1-D, match the number of scenarios, be positive, and sum
    to 1 within ``1e-9``. Omitting ``probabilities`` is equivalent to a uniform
    ``1 / n_scenarios`` for every scenario.
 

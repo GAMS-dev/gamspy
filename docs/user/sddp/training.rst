@@ -39,28 +39,64 @@ SDDP checks every required scenario before using its results. Each LP must
 report ``ModelStatus.OptimalGlobal`` and ``SolveStatus.NormalCompletion``.
 These checks also apply when measuring or remeasuring the lower bound.
 
-Unless the failure is a user interruption (see below), an unacceptable or
-missing status raises ``ValidationError`` and stops the training call. The
-error identifies the stage and scenario, and the trial and iteration where
-applicable. Failed scenarios are not skipped, and cuts from an unfinished
-iteration are deactivated. Errors raised by GAMSPy itself still propagate.
+Suppose a hydropower reservoir must release 4 units of water next month to
+generate electricity. In one training iteration, the reservoir starts that
+month with 1 unit in storage. With no inflow and at most 1 unit of imported
+water, it can release at most 2 units, so the release requirement is
+infeasible. SDDP can then learn a rule requiring the previous month to leave
+at least 3 units in storage, enough to release 4 with 1 unit of imported
+water. This rule is called a **feasibility cut**.
 
-An infeasible subproblem can result from the particular incoming state and
-scenario; it does not establish that the entire multistage problem is
-infeasible. Check the model data, bounds, and solver output before retrying.
+Training handles this automatically. When SDDP adds a feasibility cut during
+the forward pass, it retries the same sampled paths. Several retries may be
+necessary to revise decisions at earlier stages. SDDP allows up to 20 retries
+per iteration and reports each retry when ``verbose=True``.
+
+If the first stage has no feasible decision at the given initial state, or
+training cannot recover from a later failure, ``train()`` stops with an error.
+Other solver errors still stop training.
+When a ``ValidationError`` names a stage and scenario, start by checking the
+model inputs and constraints for that case.
+
+How do optimality cuts and feasibility cuts differ?
+---------------------------------------------------
+
+.. list-table::
+   :header-rows: 1
+   :widths: 24 38 38
+
+   * - Question
+     - Optimality cuts
+     - Feasibility cuts
+   * - What do they do?
+     - Give a lower bound on future costs, such as the cost of importing
+       water.
+     - Rule out decisions that make a later stage infeasible. In the
+       example above, the reservoir must enter the dry month with at least
+       3 units of water.
+   * - When are they created?
+     - During the backward pass, once all scenarios for a trial have
+       solved to optimality.
+     - During either pass, when a subproblem is infeasible and SDDP can
+       learn a restriction that excludes the failing state.
+   * - Can older cuts be set aside during training?
+     - Yes. The next section shows how.
+     - These cuts stay active throughout training.
+
+.. _sddp_cut_pool:
 
 Bounding the cut pool
 =====================
 
-Every iteration adds cuts to each stage subproblem and never removes them (see
-the note in :doc:`how_it_works`). The subproblems therefore grow
-as training runs, and each iteration solves slightly more slowly than the last.
-On a short run this is invisible; on a long run over many stages it adds up.
+Optimality cuts accumulate during training (see the note in
+:doc:`how_it_works`). The subproblems therefore grow as training runs, and each
+iteration solves slightly more slowly than the last. On a short run this is
+invisible; on a long run over many stages it adds up.
 
-``cut_selection`` bounds the pool. A
-:meth:`LastCuts <gamspy.formulations.sddp.LastCuts>` strategy keeps only the cuts
-from the most recent ``keep_iter`` iterations and deactivates the older ones, so
-the subproblems stop growing once the pool is full:
+``cut_selection`` bounds the pool of active optimality cuts. A
+:meth:`LastCuts <gamspy.formulations.sddp.LastCuts>` strategy keeps the
+optimality cuts from the most recent ``keep_iter`` iterations and deactivates
+the older ones.
 
 .. code-block:: python
 
@@ -68,10 +104,10 @@ the subproblems stop growing once the pool is full:
 
    result = sddp.train(n_iter=500, cut_selection=LastCuts(keep_iter=50))
 
-``keep_iter`` counts *iterations*, not cuts. One iteration contributes
-``n_trials`` cuts to every stage transition, so with ``n_trials=5`` and 52
-stages ``keep_iter=50`` retains ``50 * 5 = 250`` cuts on each cost-to-go rather
-than the 2500 an unbounded 500-iteration run would carry.
+``keep_iter`` counts *iterations*. One iteration contributes up to
+``n_trials`` optimality cuts to every stage transition. With
+``n_trials=5`` and ``keep_iter=50``, the window holds at most 250 optimality
+cuts on each cost-to-go.
 
 The default, ``cut_selection=None``, keeps every cut and is identical to not
 passing the argument at all.
@@ -123,17 +159,13 @@ after training and reports an estimated gap:
 
 .. code-block:: text
 
-     Policy cost          :    6.900000E+1 ±  2.446388E+1   (500 MC paths, 95% CI)
-     Optimality gap       :        0.0000 %
+     Policy cost             :    6.900000E+1 ±  2.446388E+1   (500 MC paths, 95% CI)
+     Estimated optimality gap:        0.0000 %
 
-The true optimum sits between two computed values: the lower bound underneath
-it and the expected cost of any feasible policy above it. The distance between
-them is the optimality gap. The simulation *estimates* that expected cost from
-``gap_paths`` random paths, so ``result.optimality_gap_pct`` is a Monte Carlo
-estimate rather than a rigorous bound; the reported confidence interval
-(``policy_cost_mean`` ± 1.96 × ``policy_cost_stderr``, the 95% interval shown
-in the box) says how wide that estimate is. ``gap_paths=0`` (the default) skips
-this entirely and is perf-neutral.
+The gap estimate assumes the policy is feasible on every path the model
+allows. A successful simulation checks feasibility only on the paths it
+samples. If the simulation encounters an infeasible path, it raises an error.
+Set ``gap_paths=0`` (the default) to skip this evaluation.
 
 .. note::
    This gap is only meaningful for risk-neutral training. With
@@ -155,7 +187,8 @@ again to abort with ``KeyboardInterrupt``.
 
 If the reported solve failures are all user interruptions
 (``SolveStatus.UserInterrupt``), training returns the results from completed iterations and discards any unfinished ones.
-If, on the other hand, at least one subproblem fails for another reason, training raises an error even if the user requested a stop.
+If training cannot recover from a solve failure, it raises an error even if
+the user requested a stop.
 
 .. seealso::
    The :doc:`ClearLake tutorial <clearlake>` shows a full training run and its

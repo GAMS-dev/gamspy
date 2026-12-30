@@ -63,9 +63,9 @@ class NoiseConfig:
                     f"probabilities has length {p.shape[0]} but scenario_data "
                     f"has {self.n_scenarios} scenarios"
                 )
-            if np.any(p < 0):
+            if not np.all(p > 0):
                 raise ValidationError(
-                    f"probabilities must be non-negative; got min={float(p.min())}"
+                    f"probabilities must be strictly positive; got min={float(p.min())}"
                 )
             total = float(p.sum())
             if abs(total - 1.0) > 1e-9:

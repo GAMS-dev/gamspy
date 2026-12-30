@@ -158,8 +158,8 @@ iteration and a summary:
      Stop reason          :      converged
      Total time           :           3.88 s
      --------------------------------------------------------------------
-     Policy cost          :    6.900000E+1 ±  2.446388E+1   (500 MC paths, 95% CI)
-     Optimality gap       :        0.0000 %
+     Policy cost             :    6.900000E+1 ±  2.446388E+1   (500 MC paths, 95% CI)
+     Estimated optimality gap:        0.0000 %
    ========================================================================
 
 The ``bound`` column is the **lower bound**: a rigorous under-estimate of the
