@@ -207,14 +207,8 @@ Which functionalities available in GAMS are not (yet) accessible in GAMSPy?
 While GAMSPy provides a powerful interface between Python and the GAMS execution engine, there are some 
 features from the original GAMS language that are not (yet) fully accessible in GAMSPy. 
 
-Some of the features that have not been fully implemented in GAMSPy include:
-
-1. MPSGE, EMP, EMP-SP:
-    Some advanced GAMS features corresponding to MPSGE, EMP, and EMP-SP are currently 
-    not available in GAMSPy. However, efforts are underway to incorporate these features in 
-    future updates.
-2. GAMS has powerful sparse looping and other program control.
-      These are, for obvious reasons, not available in GAMSPy and native Python constructs need to be utilized.
+For example, MPSGE and EMP-SP models cannot be written with GAMSPy symbols. However, efforts are underway to 
+incorporate these features in future updates.
 
 .. note::
    Arbitrary traditional GAMS code can be injected via the ``Container.addGamsCode('...')`` method. 

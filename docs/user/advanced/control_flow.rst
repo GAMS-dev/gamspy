@@ -24,16 +24,26 @@ for flexibility.
 Vectorized Assignment vs. The Loop Statement
 --------------------------------------------
 Before using a loop, consider whether your logic can be expressed as a standard parallel 
-assignment. For example, simple recursive or arithmetic updates **do not** require a loop:
+assignment. For example, simple arithmetic updates **do not** require a loop:
 
 .. code-block:: python
 
     # BAD: Unnecessary loop
     with gp.Loop(t):
-        pop[t + 1] = pop[t] + growth[t]
+        revenue[t] = price[t] * quantity[t]
         
     # GOOD: Fast, native parallel assignment
-    pop[t + 1] = pop[t] + growth[t]
+    revenue[t] = price[t] * quantity[t]
+
+Recursive updates, where a value depends on a value computed in a previous step, generally need
+a loop. A parallel assignment evaluates the right-hand side for all elements with the values
+from before the assignment, so the updates do not accumulate:
+
+.. code-block:: python
+
+    # Each step uses the result of the previous one
+    with gp.Loop(t):
+        pop[t + 1] = pop[t] + growth[t]
 
 The :meth:`Loop <gamspy.Loop>` context manager should be reserved for cases where parallel 
 assignments are not sufficient. This includes complex iterative calculations, dynamic 
@@ -61,8 +71,9 @@ GAMS backend:
         objective=gp.Sum((i, j), c[i, j] * x[i, j]),
     )
     
-    k = gp.Set(m, domain=[i, j])
-    k[i, j] = True
+    # The equations of the model are defined over i and j, so the loop needs aliases
+    ii = gp.Alias(m, alias_with=i)
+    jj = gp.Alias(m, alias_with=j)
 
     # Slow iteration in Python
     for ival in i.toList():
@@ -71,9 +82,9 @@ GAMS backend:
             c[ival, jval] = c[ival, jval] * 1.1
     
     # Fast iteration directly inside GAMS
-    with gp.Loop(k):
+    with gp.Loop((ii, jj)):
         transport.solve()
-        c[i, j] = c[i, j] * 1.1  # Update cost dynamically for the next solve
+        c[ii, jj] = c[ii, jj] * 1.1  # Update cost dynamically for the next solve
 
 Dollar Conditions in Loops
 ^^^^^^^^^^^^^^^^^^^^^^^^^^

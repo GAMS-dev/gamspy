@@ -81,7 +81,7 @@ This savepoint facility can be enabled through :meth:`gamspy.Options`:
     model.solve(options=Options(savepoint=1))
 
 ``savepoint=1`` creates a GDX file with ``my_model_p.gdx``, ``savepoint=2`` create a GDX file with ``my_model_p<n>.gdx``.
-Where ``n`` is the sequence number of the model ``model.sequence`` available after the solve. Since the GDX file contains the model
+Where ``n`` is the number of the solve, ``model.solve_number``, available after the solve. Since the GDX file contains the model
 name, it is necessary to provide the ``name`` argument in the model constructor.
 
 The savepoint goes together with the corresponding loadpoint option:
@@ -176,9 +176,9 @@ For example, the following code snippet:
 .. code-block:: python
 
     from gamspy import Container, Set
-    m = Container()
-    i = Set(m, "i")
-    j = Set(m, "j")
+    m = Container(debugging_level="keep")
+    i = Set(m, "i", records=["i1", "i2"])
+    j = Set(m, "j", records=["j1", "j2"])
     print(m.generateGamsString(show_raw=True))
 
 generates: ::
@@ -190,18 +190,24 @@ Without ``show_raw`` argument, the following string would be generated: ::
 
     $onMultiR
     $onUNDF
-    $gdxIn <gdx_in_file_name>
+    $onDotL
     Set i(*);
+    $gdxIn <gdx_in_file_name>
     $loadDC i
-    $offUNDF
     $gdxIn
+    $offDotL
+    $offUNDF
+    $offMulti
     $onMultiR
     $onUNDF
-    $gdxIn <gdx_in_file_name>
+    $onDotL
     Set j(*);
+    $gdxIn <gdx_in_file_name>
     $loadDC j
-    $offUNDF
     $gdxIn
+    $offDotL
+    $offUNDF
+    $offMulti
 
 
 To see the generated GAMS declaration for a certain symbol, ``getDeclaration`` function can be utilized. ::
@@ -312,11 +318,12 @@ The same works for symbols. The following graphs an equation's definition:
 
     m = Container()
     i = Set(m, name="i")
+    j = Set(m, name="j")
     a = Parameter(m, name="a", domain=i)
-    x = Variable(m, name="x", domain=i)
+    x = Variable(m, name="x", domain=[i, j])
 
     supply = Equation(m, name="supply", domain=i)
-    supply[i] = Sum(i, x[i]) <= a[i]
+    supply[i] = Sum(j, x[i, j]) <= a[i]
 
     supply.toGraph().render("supply", format="svg", cleanup=True)
 
@@ -350,7 +357,7 @@ analysis are often written to the log and/or the listing file.
 
 .. code-block:: python
 
-    model.solve(options=Options(solver="cplex", solver_options={"iis": 1}))
+    model.solve(solver="cplex", solver_options={"iis": 1})
 
 Some solvers offer an automated approach to find the smallest feasible relaxation of constraints to make the model feasible.
 For example, in GAMS/Cplex this is known as ``FeasOpt`` (for Feasible Optimization). It can 
@@ -358,7 +365,7 @@ be turned on by providing the ``feasopt`` argument in ``solver_options``, which 
 
 .. code-block:: python
 
-    model.solve(options=Options(solver="cplex", solver_options={"feasopt": 1}))
+    model.solve(solver="cplex", solver_options={"feasopt": 1})
 
 The relaxation is available through :meth:`gamspy.Model.computeInfeasibilities`. There are similar facilities available with other solvers
 such as BARON, COPT, Gurobi, Lindo etc. which can be enabled in a similar way.

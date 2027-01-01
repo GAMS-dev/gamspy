@@ -224,12 +224,12 @@ interpret the activity levels as a feasible integer solution via a solver option
       potentially repeated many times. Therefore it is good practice and reduces GAMSPy model 
       generation time if the filtering of the variables is governed by a dynamic set: ::
 
-          Sum(Domain(i, j).where[Ord(i) > Ord(j) & cap[i, j] > 0], x[i, j])
+          Sum(Domain(i, j).where[(Ord(i) > Ord(j)) & (cap[i, j] > 0)], x[i, j])
 
       versus ::
 
           net = Set(m, domain=[i, j])
-          net[i, j] = Ord(i) > Ord(j) & cap[i, j] > 0
+          net[i, j] = (Ord(i) > Ord(j)) & (cap[i, j] > 0)
           Sum(net[i, j], x[i, j])
 
       Alternatively, the ``limited_variables`` argument to the :meth:`Model <gamspy.Model>` constructor 
@@ -379,7 +379,7 @@ statements below produce very different results. In the first case, the lower bo
 Everything works as described in the previous chapters, including the various mechanisms 
 described there of indexed operations, subset assignments and so on. ::
 
-    ship_sm.lo[sl, m].where[Ord(sl) = 1 & Ord(m) = 1] = 1
+    ship_sm.lo[sl, m].where[(Ord(sl) == 1) & (Ord(m) == 1)] = 1
 
 The lower bound of the variable ``ship_sm[sl, m]`` is set to 1 and this assignment is only 
 carried out for first set elements of ``sl`` and ``m``, e.g.  ``ship_sm['s1','d1']``.

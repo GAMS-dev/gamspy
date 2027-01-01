@@ -50,7 +50,7 @@ For example, consider the following code snippet: ::
     
     eq = Equation(m)
     
-    eq = 200 * x1 + 0.5 * x2 <= 5
+    eq[...] = 200 * x1 + 0.5 * x2 <= 5
     
     x1.up = 0.01
     x2.up = 10
@@ -67,7 +67,7 @@ By setting ``x1.scale`` to 0.01 and ``x2.scale`` to 10, the model seen by the so
     
     eq = Equation(m, "eq")
     
-    eq = 2 * xPrime1 + 5 * xPrime2 <= 5
+    eq[...] = 2 * xPrime1 + 5 * xPrime2 <= 5
     
     xPrime1.up = 1
     xPrime2.up = 1
@@ -124,8 +124,8 @@ By setting ``eq1.scale = 100``, the model seen by the solver is: ::
     eqPrime1 = Equation(m)
     eq2      = Equation(m)
     
-    eqPrime1 = 2 * y1 + 1 * y2 <= 5
-    eq2      = 3 * y1 - 4 * y2 >= 6
+    eqPrime1[...] = 2 * y1 + 1 * y2 <= 5
+    eq2[...] = 3 * y1 - 4 * y2 >= 6
 
 .. note::
     The user may have to perform a combination of equation and variable scaling to obtain a 
@@ -136,8 +136,8 @@ Consider the following example: ::
     from gamspy import Container, Variable, Equation
 
     m = Container()
-    y1 = Variable(m)
-    y2 = Variable(m)
+    x1 = Variable(m)
+    x2 = Variable(m)
     
     eq1 = Equation(m)
     eq2 = Equation(m)
@@ -290,7 +290,7 @@ constraints:
 
 - Rotated quadratic cone: ::
 
-      2 * x['1'] * x['2'] >= gp.Sum(i.where[~i.sameAs('1') & ~i.sameas('2')], sqr(x[i]))
+      2 * x['1'] * x['2'] >= gp.Sum(i.where[~i.sameAs('1') & ~i.sameAs('2')], gp.math.sqr(x[i]))
 
   Here ``x['1']`` and ``x['2']`` are positive variables.
 

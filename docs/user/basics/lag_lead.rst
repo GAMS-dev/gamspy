@@ -162,7 +162,7 @@ statements from the example above::
 
 are equivalent to::
 
-    lagval[s.lead(2, "cicular")] = val[s]
+    lagval[s.lead(2, "circular")] = val[s]
     leadval[s] = val[s.lag(1, "circular")]
 
 The use of reference and assignment has been reversed with no difference in effect.

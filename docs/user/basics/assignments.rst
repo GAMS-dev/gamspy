@@ -419,7 +419,7 @@ for which the assignment was suppressed.
 Consider the following example. Note that the parameter ``sig`` has been previously 
 defined in the model. ::
 
-    rho[i].where[sig[i] <> 0] = (1 / sig[i]) - 1
+    rho[i].where[sig[i] != 0] = (1 / sig[i]) - 1
 
 In this assignment ``rho[i]`` is calculated and the ``where`` condition on the left 
 protects against dividing by zero. If any of the values associated with the parameter 
@@ -688,7 +688,7 @@ contains the demand regions, and the two-dimensional set ``ij`` is the set of fe
 the variable ``x`` denotes the shipment of natural gas and the variable ``s`` denotes the 
 regional supply. ::
 
-    sb[i] = Sum(j.where[ij[i, j]), x[i, j]) <= s[i]
+    sb[i] = Sum(j.where[ij[i, j]], x[i, j]) <= s[i]
 
 Similar to the assignment example seen before, the conditional set ``ij[i, j]`` restricts the 
 domain of the summation: for each supply region ``i`` the summation over the demand regions 
