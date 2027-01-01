@@ -79,7 +79,7 @@ class ModelStatistics:
 
 def _magnitudes(values: pd.Series) -> pd.Series:
     magnitudes = values.abs()
-    return magnitudes.where((magnitudes > 0) & np.isfinite(magnitudes))
+    return magnitudes.where((magnitudes > 0) & (magnitudes < np.inf))
 
 
 def _add_ratio(ranges: pd.DataFrame) -> pd.DataFrame:
